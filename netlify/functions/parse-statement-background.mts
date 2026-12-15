@@ -1,5 +1,6 @@
 import type { Context } from '@netlify/functions'
 import { drain } from '../../packages/worker/src/run'
+import { anthropicClient } from '../../packages/parser/src/llm'
 import { connect, storage } from '../lib/shared.ts'
 
 /**
@@ -15,7 +16,7 @@ export default async (req: Request, ctx: Context) => {
   } catch { /* no body: just drain the queue */ }
   const db = await connect()
   try {
-    const results = await drain(db, storage(), { worker: `netlify:${ctx.requestId}`, firstJob, budgetMs: 13 * 60_000 })
+    const results = await drain(db, storage(), { worker: `netlify:${ctx.requestId}`, firstJob, budgetMs: 13 * 60_000, llm: anthropicClient() })
     console.log(JSON.stringify({ processed: results.length, results: results.map((r) => ({ job: r.jobId, status: r.status })) }))
   } catch (e) {
     console.error('worker crashed', e) // the sweeper requeues anything left running

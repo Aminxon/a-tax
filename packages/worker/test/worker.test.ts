@@ -69,7 +69,9 @@ describe('background worker', () => {
 
   it('reads a Chase credit card statement: proven, done, card payment and interest categorized', async () => {
     const s = await upload('chase.pdf', new Uint8Array(readFileSync(join(fixtures, '../chase/chase-credit-card-2026-11.pdf'))))
-    const [r] = await drain(db, files, { worker: 'test', firstJob: s.job, budgetMs: 60_000 })
+    // a statement a built-in reader proves never goes to the AI reader
+    const llm = { readChunk: async () => { throw new Error('AI reader must not be called') } }
+    const [r] = await drain(db, files, { worker: 'test', firstJob: s.job, budgetMs: 60_000, llm })
     expect(r.reason).toBe('All 2 transactions read and proven against the bank’s own totals.')
     expect(r.status).toBe('done')
     const rows = (await pool.query(`select t.amount_cents::int a, c.key from public.transactions t left join public.categories c on c.id = t.category_id where statement_id = $1 order by seq`, [s.id])).rows

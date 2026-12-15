@@ -6,16 +6,19 @@
     ".": "./src/index.ts",
     "./extract": "./src/extract.ts",
     "./lines": "./src/lines.ts",
-    "./ocr": "./src/ocr.ts"
+    "./ocr": "./src/ocr.ts",
+    "./llm": "./src/llm.ts"
   },
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.21.0",
     "@napi-rs/canvas": "^1.2.1",
     "pdfjs-dist": "^6.5.438",
-    "tesseract.js": "6.0.1"
+    "tesseract.js": "6.0.1",
+    "zod": "^3"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

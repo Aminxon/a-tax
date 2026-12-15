@@ -93,6 +93,14 @@ describe('saving a parse', () => {
     expect(s.status_reason).toMatch(/general reader/)
   })
 
+  it('a statement read by the AI reader always goes to review, even when it adds up', async () => {
+    const st = await upload(member, 6)
+    const r = await save(st, result({ parser: 'llm-v1', bank: 'unknown', last4: '6666' }))
+    expect(r.o_status).toBe('needs_review')
+    const s = (await pool.query('select status_reason from public.statements where id = $1', [st])).rows[0]
+    expect(s.status_reason).toMatch(/AI reader.*add up/)
+  })
+
   it('only the worker can save; people cannot write rows directly', async () => {
     const st = await upload(member, 4)
     await expect(asCommit(pool, owner, (c) => c.query('select public.save_parse_result($1, $2)', [st, result()]))).rejects.toThrow(/permission denied/)

@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto'
 import type pg from 'pg'
 import { extractPdf, ExtractError } from '../../parser/src/extract'
 import { ocrPages } from '../../parser/src/ocr'
-import { detectStatement, BANKS, parseStatement, normalize } from '../../parser/src/index'
+import { detectStatement, BANKS, parseStatement, normalize, reconcile } from '../../parser/src/index'
+import { parseWithLlm, type LlmClient } from '../../parser/src/llm'
 
 export interface FileStore { download(path: string): Promise<Uint8Array> }
 
@@ -36,7 +37,7 @@ export async function claim(db: pg.ClientBase, worker: string, jobId?: string): 
  * stores it, then parses every transaction and proves the result against the
  * bank's own printed figures before saving it.
  */
-export async function processJob(db: pg.ClientBase, files: FileStore, job: Job): Promise<JobResult> {
+export async function processJob(db: pg.ClientBase, files: FileStore, job: Job, llm?: LlmClient | null): Promise<JobResult> {
   const st = await asService(db, async () => {
     const s = (await db.query<Statement>('select id, storage_path, file_sha256, file_name from public.statements where id = $1 and deleted_at is null', [job.statement_id])).rows[0]
     if (s) await db.query(`update public.statements set status = 'parsing', status_reason = null where id = $1`, [s.id])
@@ -63,7 +64,21 @@ export async function processJob(db: pg.ClientBase, files: FileStore, job: Job):
     const ocrRead = doc.pages.filter((p) => p.ocrUsed && p.hasText).map((p) => p.pageNo)
     const unreadable = doc.pages.filter((p) => !p.hasText).map((p) => p.pageNo)
     const det = detectStatement(doc.pages.slice(0, 2).map((p) => p.text).join('\n'))
-    const parsed = parseStatement(doc.pages)
+    let parsed = parseStatement(doc.pages)
+    // Last resort: no bank parser knows this layout and the general reader couldn't prove its rows.
+    // The AI reader sees masked text only, and its result always goes to review.
+    let llmNote = ''
+    const unproven = !parsed || (parsed.statement.parser.startsWith('generic') && !parsed.checks.find((c) => c.id === 'balance')?.ok)
+    if (unproven && llm) {
+      try {
+        const st = await parseWithLlm(doc.pages, llm)
+        const viaLlm = st && reconcile(st)
+        const llmProven = viaLlm?.checks.find((c) => c.id === 'balance')?.ok
+        if (viaLlm && (!parsed || llmProven)) parsed = viaLlm
+      } catch (e) {
+        llmNote = `The AI reader couldn’t help with this one (${(e as Error).message}).`
+      }
+    }
 
     // Nothing we can prove: keep the pages and say exactly why it needs a person.
     const reasons: string[] = []
@@ -71,6 +86,7 @@ export async function processJob(db: pg.ClientBase, files: FileStore, job: Job):
       reasons.push(`Read ${doc.pageCount} page${doc.pageCount === 1 ? '' : 's'}${det.bankName ? ` of a ${det.bankName} ${det.type === 'unknown' ? '' : det.type.replace('_', ' ') + ' '}statement` : ''}.`)
       if (ocrRead.length) reasons.push(`Page${ocrRead.length > 1 ? 's' : ''} ${ocrRead.join(', ')} ${ocrRead.length > 1 ? 'were' : 'was'} scanned and read with OCR.`)
       if (unreadable.length) reasons.push(`No text was found on page${unreadable.length > 1 ? 's' : ''} ${unreadable.join(', ')}. If ${unreadable.length > 1 ? 'they aren’t' : 'it isn’t'} blank, upload a clearer copy.`)
+      if (llmNote) reasons.push(llmNote)
       if (!det.bank) reasons.push(`The bank wasn’t recognized. Supported: ${Object.values(BANKS).map((b) => b.name).join(', ')}.`)
       else reasons.push(`Automatic reading for this ${det.bankName} layout arrives in a later release. No transactions were saved yet.`)
     }
@@ -117,7 +133,7 @@ export async function processJob(db: pg.ClientBase, files: FileStore, job: Job):
 }
 
 /** Claims and processes jobs until the queue is empty or the time budget runs out. */
-export async function drain(db: pg.ClientBase, files: FileStore, opts: { worker: string; firstJob?: string; budgetMs: number }) {
+export async function drain(db: pg.ClientBase, files: FileStore, opts: { worker: string; firstJob?: string; budgetMs: number; llm?: LlmClient | null }) {
   const started = Date.now()
   const results: JobResult[] = []
   let next = opts.firstJob
@@ -126,7 +142,7 @@ export async function drain(db: pg.ClientBase, files: FileStore, opts: { worker:
     if (!job && next) job = await claim(db, opts.worker) // that job was taken: take any other
     next = undefined
     if (!job) break
-    results.push(await processJob(db, files, job))
+    results.push(await processJob(db, files, job, opts.llm))
   }
   return results
 }

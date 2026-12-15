@@ -37,6 +37,8 @@ Choices made where the brief left room, newest last. Each one can be revisited.
 | 31 | 2026-12-15 | The OCR model and an engine build with its wasm embedded live in `packages/parser/ocr-data/`, loaded through a one-line patch to tesseract.js | Netlify's bundler drops files under `node_modules` from `included_files`, so the separate `.wasm` never reached the function. Tested by running the unzipped bundle. |
 | 32 | 2026-12-15 | pnpm uses a flat `node_modules` (`node-linker=hoisted`) | Serverless bundling and native modules (`@napi-rs/canvas`) resolve reliably without pnpm's symlinked layout. |
 | 33 | 2026-12-15 | Netlify functions import the worker and parser by relative path, not as workspace packages | As packages they were left out of the bundle as raw TypeScript and the function couldn't start. Found by loading the built bundle. |
+| 34 | 2026-12-15 | General reader for unknown banks: reads date/description/amount rows by column position and running balance; its result always goes to review | Statements from banks without a parser still get checked rows instead of none. Proven on all three fixtures as if the bank were unknown. |
+| 35 | 2026-12-15 | AI reader (Claude Opus 5.5, server-side refusal fallback on) as the last resort, only when no bank parser fits and the general reader can't prove its rows | Sends masked text only, 3 pages per request so there is no row limit. Every amount must appear on its cited line and balances it can't point to are discarded, so it can't fake completeness. Always goes to review. |
 
 ## Completeness checks (decision 4)
 

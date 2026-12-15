@@ -342,6 +342,7 @@ declare
   v_complete boolean := coalesce((p_result ->> 'complete')::boolean, false);
   v_ocr boolean := coalesce((p_result ->> 'ocr')::boolean, false);
   v_generic boolean := coalesce(p_result ->> 'parser', '') like 'generic%';
+  v_llm boolean := coalesce(p_result ->> 'parser', '') like 'llm%';
   v_status public.statement_status; v_reason text; v_dups int; v_fp text; v_date date; v_amount bigint;
   v_desc text; v_failed text;
 begin
@@ -396,6 +397,11 @@ begin
   if v_seq = 0 then
     v_status := 'needs_review';
     v_reason := 'No transactions were found on this statement. Check the PDF and add rows by hand if it has any.';
+  elsif v_llm then
+    -- read by the AI reader: never trusted without a person, whatever the checks say
+    v_status := 'needs_review';
+    v_reason := format('Read by the AI reader, because no built-in reader knows this layout. %s rows found%s. Compare every row with the PDF before approving.',
+                       v_seq, case when v_complete then ' and they add up to the statement’s balances' else ', but not every check passed' || coalesce(' (' || v_failed || ')', '') end);
   elsif v_complete and v_dups = 0 and v_generic then
     -- a layout no bank parser knows yet: the totals agree, but a person confirms the rows
     v_status := 'needs_review';
