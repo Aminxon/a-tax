@@ -16,6 +16,41 @@ const VERBS: Record<string, string> = {
   'invite.accepted': 'accepted the invite for',
   'invite.deleted': 'deleted the invite to',
   'profile.updated': 'updated the profile of',
+  'statement.uploading': 'started uploading',
+  'statement.uploaded': 'uploaded',
+  'statement.parsing': 'started reading',
+  'statement.needs_review': 'flagged for review',
+  'statement.done': 'finished',
+  'statement.failed': 'couldn’t read',
+  'statement.updated': 'updated',
+  'statement.deleted': 'moved to the trash',
+  'statement.restored': 'restored from the trash',
+  'transaction.added': 'added a transaction',
+  'transaction.edited': 'edited',
+  'transaction.categorized': 'categorized',
+  'transaction.removed': 'removed',
+  'transaction.restored': 'restored',
+  'transaction.receipt_added': 'attached a receipt to',
+  'transaction.receipt_removed': 'removed the receipt from',
+  'folder.created': 'created the folder',
+  'folder.updated': 'updated the folder',
+  'folder.renamed': 'renamed the folder',
+  'folder.moved': 'moved the folder',
+  'folder.deleted': 'deleted the folder',
+  'folder.restored': 'restored the folder',
+  'folder.shared': 'shared the folder',
+  'folder.share_changed': 'changed sharing on',
+  'folder.unshared': 'stopped sharing',
+  'view.created': 'saved the view',
+  'view.updated': 'updated the view',
+  'view.shared': 'shared the view',
+  'view.unshared': 'stopped sharing the view',
+  'view.deleted': 'deleted the view',
+  'categories.created': 'created the category',
+  'categories.updated': 'updated the category',
+  'category_rules.created': 'added a category rule',
+  'category_rules.updated': 'changed a category rule',
+  'category_rules.deleted': 'removed a category rule',
 }
 
 export function describe(e: ActivityEntry) {
@@ -24,11 +59,16 @@ export function describe(e: ActivityEntry) {
   return { actor: e.actor_label ?? 'System', verb, object: self && e.action !== 'household.updated' ? null : e.object_label }
 }
 
-const FIELD: Record<string, string> = { full_name: 'Name', phone: 'Phone', timezone: 'Time zone', currency: 'Currency', default_currency: 'Currency', name: 'Name', role: 'Role', display_name: 'Display name', onboarded_at: 'Onboarded', email: 'Email', deleted_at: 'Deleted', revoked_at: 'Revoked', accepted_at: 'Accepted', expires_at: 'Expires', last_sent_at: 'Last sent', send_count: 'Times sent' }
+const FIELD: Record<string, string> = { txn_date: 'Date', amount_cents: 'Amount', type: 'Type', description: 'Description', merchant: 'Merchant', category_id: 'Category', notes: 'Notes', tags: 'Tags', tax_deductible: 'Tax-deductible', business_use: 'Business / personal', reimbursable: 'Reimbursable', receipt_path: 'Receipt', duplicate_of: 'Duplicate of', status: 'Status', status_reason: 'Reason', folder_id: 'Folder', owner_member_id: 'Member', file_name: 'File', parent_id: 'Parent folder', access: 'Access', who: 'Who', full_name: 'Name', phone: 'Phone', timezone: 'Time zone', currency: 'Currency', default_currency: 'Currency', name: 'Name', role: 'Role', display_name: 'Display name', onboarded_at: 'Onboarded', email: 'Email', deleted_at: 'Deleted', revoked_at: 'Revoked', accepted_at: 'Accepted', expires_at: 'Expires', last_sent_at: 'Last sent', send_count: 'Times sent' }
 
 export function fmtValue(k: string, v: unknown): string {
   if (v === null || v === undefined || v === '') return '—'
   if (k === 'role' && typeof v === 'string') return ROLE_LABEL[v as Role] ?? v
+  if (k === 'amount_cents' && typeof v === 'number') return (v / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' })
+  if (k === 'access') return v === 'write' ? 'Can edit' : 'Can view'
+  if (k === 'receipt_path') return 'Attached'
+  if (typeof v === 'boolean') return v ? 'Yes' : 'No'
+  if (Array.isArray(v)) return v.join(', ') || '—'
   if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(v)) return new Date(v).toLocaleString()
   return typeof v === 'object' ? JSON.stringify(v) : String(v)
 }
@@ -47,6 +87,10 @@ export const OBJECT_TYPES = [
   { value: 'invite', label: 'Invites' },
   { value: 'profile', label: 'Profiles' },
   { value: 'user', label: 'Sign-ins' },
+  { value: 'statement', label: 'Statements' },
+  { value: 'transaction', label: 'Transactions' },
+  { value: 'folder', label: 'Folders' },
+  { value: 'view', label: 'Saved views' },
 ]
 
 export function linkFor(e: ActivityEntry): string | null {
@@ -54,6 +98,9 @@ export function linkFor(e: ActivityEntry): string | null {
     case 'member': case 'invite': return '/members'
     case 'household': return '/settings/household'
     case 'profile': return '/settings'
+    case 'statement': return e.action === 'statement.deleted' ? '/folders' : `/statements/${e.object_id}`
+    case 'folder': return '/folders'
+    case 'transaction': case 'view': return '/transactions'
     default: return null
   }
 }

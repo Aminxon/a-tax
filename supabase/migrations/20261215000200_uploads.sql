@@ -132,6 +132,7 @@ begin
   if d.o_after = '{}'::jsonb then return null; end if;
   v_action := case
     when d.o_after ? 'deleted_at' and new.deleted_at is not null then 'statement.deleted'
+    when d.o_after ? 'deleted_at' then 'statement.restored'
     when d.o_after ? 'status' then 'statement.' || new.status::text
     else 'statement.updated' end;
   perform public.write_activity(new.household_id, v_action, 'statement', new.id::text, new.file_name, d.o_before, d.o_after);

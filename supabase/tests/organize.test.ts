@@ -86,6 +86,7 @@ describe('folder permissions', () => {
     await expect(run(member, `select public.update_transaction($1, '{"notes":"x"}')`, [t])).rejects.toThrow(/not found/i)
     await expect(run(member, 'select public.delete_statement($1)', [sOwner])).rejects.toThrow(/not found/i)
     await expect(run(member, 'select public.create_folder($1,$2,$3)', [hh, 'Sub', business])).rejects.toThrow(/can’t add folders/)
+    expect(await q(member, 'select * from public.editable_statements($1)', [hh])).toEqual([])
   })
 
   it('a write grant lets a member edit rows and add subfolders; viewers can never get write', async () => {
@@ -93,6 +94,7 @@ describe('folder permissions', () => {
     const [t] = await txnIds(member, sOwner)
     await run(member, `select public.update_transaction($1, '{"notes":"for the accountant"}')`, [t])
     await folder(member, 'Q1', business)
+    expect((await q<{ editable_statements: string }>(member, 'select * from public.editable_statements($1)', [hh])).map((r) => r.editable_statements)).toEqual([sOwner])
     await expect(run(owner, `select public.share_folder($1, $2, null, 'write')`, [taxes, m[viewer.email]])).rejects.toThrow(/read-only/)
     await expect(run(owner, `select public.share_folder($1, null, 'viewer', 'write')`, [taxes])).rejects.toThrow(/read-only/)
   })
@@ -278,3 +280,32 @@ describe('grid queries', () => {
     expect(Number(r[0].rows)).toBe(0)
   })
 })
+
+// The grid filters in the browser for smaller households and in the database for large ones.
+// The same spec must give the same rows, order and totals either way.
+import { columnStats, matches, sortRows, type GridRow, type GridSpec } from '../../apps/web/src/lib/grid'
+
+describe('browser and database give the same answers', () => {
+  const specs: GridSpec[] = [
+    {},
+    { search: 'pizza' },
+    { filters: [{ col: 'amount', op: 'lte', value: -26.11 }], sort: [{ col: 'amount', desc: true }] },
+    { filters: [{ col: 'month', op: 'eq', value: '2026-03' }, { col: 'merchant', op: 'contains', value: 'depot' }] },
+    { filters: [{ col: 'tax_deductible', op: 'eq', value: true }] },
+    { filters: [{ col: 'merchant', op: 'is_null' }], sort: [{ col: 'merchant', desc: false }] },
+    { filters: [{ col: 'tags', op: 'has_tag', value: '2026' }] },
+    { filters: [{ col: 'business_use', op: 'in', value: ['business'] }] },
+    { filters: [{ col: 'category_id', op: 'not_in', value: ['00000000-0000-0000-0000-000000000000'] }], sort: [{ col: 'txn_date', desc: false }, { col: 'amount', desc: false }] },
+    { filters: [{ col: 'txn_date', op: 'gte', value: '2026-03-05' }, { col: 'txn_date', op: 'lte', value: '2026-03-31' }] },
+  ]
+  it.each(specs.map((s) => [JSON.stringify(s), s] as const))('%s', async (_, spec) => {
+    const all = (await q<GridRow>(owner, `select * from public.transaction_rows where household_id = $1`, [hh])).map((r) => ({ ...r, amount_cents: Number(r.amount_cents), txn_date: iso(r.txn_date), posted_date: r.posted_date && iso(r.posted_date) }))
+    const browser = sortRows(all.filter((r) => matches(r, spec)), spec.sort)
+    const db = await q<GridRow>(owner, 'select * from public.grid_page($1, $2, 0, 1000)', [hh, spec])
+    expect(db.map((r) => r.id)).toEqual(browser.map((r) => r.id))
+    const [s] = await q<Record<string, string>>(owner, `select * from public.grid_stats($1, $2, array['amount'])`, [hh, spec])
+    const js = columnStats(browser, 'amount')
+    expect([Number(s.count), Number(s.sum ?? 0), Number(s.distinct_count)]).toEqual([js.count, js.sum ?? 0, js.distinct])
+  })
+})
+const iso = (d: unknown) => (d instanceof Date ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : String(d))

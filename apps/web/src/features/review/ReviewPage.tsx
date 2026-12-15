@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
+import { supabase } from '@/lib/supabase'
 import { ArrowLeft, Check, CircleAlert, Copy, ExternalLink, Pencil, Plus, RotateCcw, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { BANKS, type BankId } from '@a-tax/parser'
@@ -44,7 +46,8 @@ export function ReviewPage() {
 function Review({ s, rows, rowsLoading, layout }: { s: Statement; rows?: Transaction[]; rowsLoading: boolean; layout?: ReturnType<typeof usePageLayout>['data'] }) {
   const { canManage, role } = useRole()
   const categories = useCategories(s.household_id)
-  const [selected, setSelected] = useState<string | null>(null)
+  // opened from a transaction in the grid: that row starts highlighted on the PDF
+  const [selected, setSelected] = useState<string | null>(useSearchParams()[0].get('row'))
   const [editing, setEditing] = useState<Transaction | 'new' | null>(null)
   const [approving, setApproving] = useState(false)
   const [showRemoved, setShowRemoved] = useState(false)
@@ -53,8 +56,10 @@ function Review({ s, rows, rowsLoading, layout }: { s: Statement; rows?: Transac
   const remove = useRemoveTransaction(s.id)
   const add = useAddTransaction(s.id)
 
-  // Members only ever see their own statements, so anyone but a viewer may fix what they see. The server checks again.
-  const canEdit = role !== undefined && role !== 'viewer'
+  // A folder shared read-only shows the statement without edit controls. The server checks again on every change.
+  const editable = useQuery({ queryKey: ['can-edit-statement', s.id], queryFn: async () => {
+    const r = await supabase.rpc('can_edit_statement', { p_statement: s.id }); if (r.error) throw r.error; return Boolean(r.data) } })
+  const canEdit = role !== undefined && role !== 'viewer' && editable.data === true
   const live = (rows ?? []).filter((t) => !t.deleted_at)
   const removed = (rows ?? []).filter((t) => t.deleted_at)
   const diff = balanceDiff(s, rows)

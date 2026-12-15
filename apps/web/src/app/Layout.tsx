@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { LayoutDashboard, Users, Settings, Upload, FileText, PanelRight, Moon, Sun, Monitor, LogOut, ChevronsUpDown, Plus, Check, Menu } from 'lucide-react'
+import { LayoutDashboard, Table2, FolderTree, Users, Settings, Upload, FileText, PanelRight, Moon, Sun, Monitor, LogOut, ChevronsUpDown, Plus, Check, Menu } from 'lucide-react'
 import { useAuth } from './auth'
 import { useHousehold } from './household'
 import { useTheme } from './theme'
@@ -18,7 +18,9 @@ import { UploadProvider, useUploads } from '@/features/upload/UploadManager'
 const NAV = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/upload', label: 'Upload', icon: Upload },
+  { to: '/transactions', label: 'Transactions', icon: Table2 },
   { to: '/statements', label: 'Statements', icon: FileText },
+  { to: '/folders', label: 'Folders', icon: FolderTree },
   { to: '/members', label: 'Members', icon: Users },
   { to: '/settings', label: 'Settings', icon: Settings },
 ]

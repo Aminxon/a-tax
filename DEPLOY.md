@@ -53,9 +53,9 @@ Push this folder to a GitHub repository and import it in Netlify. `netlify.toml`
 | `VITE_APP_URL` | Links in invites | No |
 | `RESEND_API_KEY` | `send-invite` function | **Yes**, Netlify only |
 | `EMAIL_FROM` | `send-invite` function, e.g. `A Tax <invites@yourdomain.com>` | No |
-| `SUPABASE_SERVICE_ROLE_KEY` | Background worker, to read uploaded PDFs. Supabase → Project Settings → API Keys → **secret / service_role** | **Yes**, Netlify only, never `VITE_` |
+| `SUPABASE_SERVICE_ROLE_KEY` | Background worker (reads uploaded PDFs) and daily trash purge (deletes files older than 30 days). Supabase → Project Settings → API Keys → **secret / service_role** | **Yes**, Netlify only, never `VITE_` |
 | `ANTHROPIC_API_KEY` | Background worker's AI reader, used only for layouts no built-in reader knows. Optional: without it those statements stop at Needs review with their pages stored. Create one at console.anthropic.com → API Keys | **Yes**, Netlify only |
-| `SUPABASE_DB_URL` | Background worker and sweeper. Supabase → **Connect** → Transaction pooler URI (port 6543), with your database password filled in | **Yes**, Netlify only |
+| `SUPABASE_DB_URL` | Background worker, sweeper and daily trash purge. Supabase → **Connect** → Transaction pooler URI (port 6543), with your database password filled in | **Yes**, Netlify only |
 
 Anything starting with `VITE_` ends up in the browser. Never put a secret in a `VITE_` variable.
 

@@ -19,6 +19,8 @@ import { MembersPage } from '@/features/members/MembersPage'
 import { UploadPage } from '@/features/upload/UploadPage'
 import { StatementsPage } from '@/features/statements/StatementsPage'
 import { ReviewPage } from '@/features/review/ReviewPage'
+import { TransactionsPage } from '@/features/transactions/TransactionsPage'
+import { FoldersPage } from '@/features/folders/FoldersPage'
 import { HouseholdSettings, NewHousehold, ProfileSettings, SecuritySettings } from '@/features/settings/Settings'
 
 function FullPage({ children }: { children?: React.ReactNode }) {
@@ -71,6 +73,8 @@ export function Router() {
             <Route path="/upload" element={<UploadPage />} />
             <Route path="/statements" element={<StatementsPage />} />
             <Route path="/statements/:id" element={<ReviewPage />} />
+            <Route path="/transactions" element={<TransactionsPage />} />
+            <Route path="/folders" element={<FoldersPage />} />
             <Route path="/members" element={<MembersPage />} />
             <Route path="/settings" element={<ProfileSettings />} />
             <Route path="/settings/security" element={<SecuritySettings />} />
