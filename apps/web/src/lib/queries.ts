@@ -75,9 +75,10 @@ export async function emailInvite(inviteId: string, token: string): Promise<{ se
       headers: { 'content-type': 'application/json', authorization: `Bearer ${data.session?.access_token}` },
       body: JSON.stringify({ inviteId, token }),
     })
-    if (res.ok) return { sent: true }
-    const body = await res.json().catch(() => ({}))
-    return { sent: false, reason: body.error ?? `Email service answered ${res.status}` }
+    // A static-only deploy answers with index.html, so only trust an explicit JSON { ok: true }.
+    const body = (res.headers.get('content-type') ?? '').includes('application/json') ? await res.json().catch(() => ({})) : {}
+    if (res.ok && body.ok === true) return { sent: true }
+    return { sent: false, reason: body.error ?? 'email sending is not set up on this site' }
   } catch {
     return { sent: false, reason: 'Email service is not reachable' }
   }
