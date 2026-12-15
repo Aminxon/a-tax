@@ -32,7 +32,14 @@ export function tusUpload(file: File, objectName: string, onProgress: (pct: numb
         if (status === 409 || /already exists/i.test(body)) return resolve() // finished on an earlier try
         if (status === 403) return reject(new Error('Storage refused the file. Your access may have changed; refresh and try again.'))
         if (status === 413) return reject(new Error('The file is too large for storage (50 MB limit).'))
-        reject(new Error(`Upload failed${status ? ` (${status})` : ''}. Check your connection and retry.`))
+        // Storage explains itself in the body, e.g. {"statusCode":"403","error":"Unauthorized","message":"new row violates row-level security policy"}
+        let why = ''
+        try { why = (JSON.parse(body) as { message?: string }).message ?? '' } catch { why = body.slice(0, 200) }
+        if (/row-level security/i.test(why)) return reject(new Error('Storage refused the file (no permission for this upload). Refresh the page and retry; if it keeps happening, sign out and back in.'))
+        if (/jwt|token|signature/i.test(why)) return reject(new Error('Your sign-in has expired. Sign out, sign back in, then retry.'))
+        if (/bucket not found/i.test(why)) return reject(new Error('The storage bucket is missing. Run the latest setup.sql in Supabase, then retry.'))
+        if (/mime|content type/i.test(why)) return reject(new Error('Storage only accepts PDF files here.'))
+        reject(new Error(status ? `Storage rejected the upload (${status}${why ? `: ${why}` : ''}).` : 'The upload couldn’t reach storage. Check your connection and retry.'))
       },
       onProgress: (sent, total) => onProgress(Math.round((sent / total) * 100)),
       onSuccess: () => resolve(),

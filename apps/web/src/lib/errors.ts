@@ -3,7 +3,7 @@ export function readableError(err: unknown): string {
   if (!err) return 'Something went wrong. Please try again.'
   const e = err as { message?: string; code?: string; status?: number; details?: string }
   const msg = e.message ?? String(err)
-  if (/Failed to fetch|NetworkError|Load failed/i.test(msg)) return 'Can’t reach the server. Check your connection and try again.'
+  if (/Failed to fetch|NetworkError|^Load failed/i.test(msg)) return 'Can’t reach the server. Check your connection and try again.'
   if (/Invalid login credentials/i.test(msg)) return 'That email and password don’t match.'
   if (/Email not confirmed/i.test(msg)) return 'Please confirm your email first. Check your inbox for the link.'
   if (/User already registered/i.test(msg)) return 'An account with that email already exists. Try signing in.'
