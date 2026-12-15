@@ -1,0 +1,458 @@
+[
+ [
+  "2026-02-02",
+  10000,
+  "credit",
+  "Deposits and other credits",
+  null,
+  "BCCC STUDENT DES:BUCK PAYMT INDN: CO PPD"
+ ],
+ [
+  "2026-02-06",
+  262252,
+  "credit",
+  "Deposits and other credits",
+  null,
+  "United Silk Rd I DES:PAYROLL INDN: CO ID:9P70309385 CCD"
+ ],
+ [
+  "2026-02-13",
+  175000,
+  "credit",
+  "Deposits and other credits",
+  null,
+  "United Silk Rd I DES:PAYROLL INDN: CO ID:9P70309385 CCD"
+ ],
+ [
+  "2026-02-17",
+  20000,
+  "transfer",
+  "Deposits and other credits",
+  null,
+  "Online Banking transfer from Confirmation# ••••••1846"
+ ],
+ [
+  "2026-02-20",
+  375000,
+  "credit",
+  "Deposits and other credits",
+  null,
+  "United Silk Rd I DES:PAYROLL INDN: CO ID:9P70309385 CCD"
+ ],
+ [
+  "2026-02-25",
+  50000,
+  "credit",
+  "Deposits and other credits",
+  null,
+  "Zelle payment from RTT TRUCK PARTS INC Conf# 99c701qas"
+ ],
+ [
+  "2026-02-27",
+  341262,
+  "credit",
+  "Deposits and other credits",
+  null,
+  "United Silk Rd I DES:PAYROLL INDN: CO ID:9P70309385 CCD"
+ ],
+ [
+  "2026-02-02",
+  -15000,
+  "debit",
+  "Withdrawals and other debits",
+  null,
+  "APPLECARD GSBANK DES:PAYMENT ID:XXXXXXXXX INDN: CO WEB"
+ ],
+ [
+  "2026-02-02",
+  -12520,
+  "debit",
+  "Withdrawals and other debits",
+  null,
+  "IBX BLUE CROSS DES:WEB PMNT INDN: CO WEB"
+ ],
+ [
+  "2026-02-03",
+  -405528,
+  "debit",
+  "Withdrawals and other debits",
+  null,
+  "BSI FINANCIAL SE DES:BSI FINANC INDN: CO ID:20082 WEB"
+ ],
+ [
+  "2026-02-09",
+  -20000,
+  "debit",
+  "Withdrawals and other debits",
+  null,
+  "Zelle payment to \" \"; Conf# r7cwuur8f"
+ ],
+ [
+  "2026-02-09",
+  -80000,
+  "debit",
+  "Withdrawals and other debits",
+  null,
+  "Online Banking payment to CRD 5010 Confirmation# ••••••1398"
+ ],
+ [
+  "2026-02-09",
+  -20000,
+  "debit",
+  "Withdrawals and other debits",
+  null,
+  "Zelle payment to for \" \"; Conf# nvizxv7zx"
+ ],
+ [
+  "2026-02-12",
+  -51400,
+  "debit",
+  "Withdrawals and other debits",
+  null,
+  "CHASE CREDIT CRD DES:EPAY INDN: CO WEB"
+ ],
+ [
+  "2026-02-17",
+  -76682,
+  "debit",
+  "Withdrawals and other debits",
+  null,
+  "TESLA INC DES:TESLA MOTO INDN: CO PPD"
+ ],
+ [
+  "2026-02-18",
+  -165951,
+  "debit",
+  "Withdrawals and other debits",
+  null,
+  "TRANSPORT FUNDIN DES:LEASE/RENT INDN: CO PPD"
+ ],
+ [
+  "2026-02-19",
+  -66656,
+  "debit",
+  "Withdrawals and other debits",
+  null,
+  "VERIZON WIRELESS DES:PAYMENTS CO PPD"
+ ],
+ [
+  "2026-02-19",
+  -5090,
+  "debit",
+  "Withdrawals and other debits",
+  null,
+  "COMCAST-XFINITY DES:CABLE SVCS INDN: CO PPD"
+ ],
+ [
+  "2026-02-20",
+  -90000,
+  "debit",
+  "Withdrawals and other debits",
+  null,
+  "Online Banking payment to CRD 5010 Confirmation# ••••••2924"
+ ],
+ [
+  "2026-02-23",
+  -32388,
+  "debit",
+  "Withdrawals and other debits",
+  null,
+  "PECO ENERGY COMP DES:BILLPAY ID:PECO ENERGY COM INDN: CO WEB"
+ ],
+ [
+  "2026-02-24",
+  -10500,
+  "debit",
+  "Withdrawals and other debits",
+  null,
+  "Mobile Banking payment to CRD 4720 Confirmation# 1am3151dz"
+ ],
+ [
+  "2026-02-26",
+  -14300,
+  "debit",
+  "Withdrawals and other debits",
+  null,
+  "APPLECARD GSBANK DES:PAYMENT ID:XXXXXXXXX INDN: CO WEB"
+ ],
+ [
+  "2026-02-26",
+  -12520,
+  "debit",
+  "Withdrawals and other debits",
+  null,
+  "IBX BLUE CROSS DES:WEB PMNT INDN: CO WEB"
+ ],
+ [
+  "2026-02-04",
+  -2995,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "CHECKCARD 0202 AEROFLOW INC •••-•••1780 NC 24073146034900019162605 CKCD 8099 XXXXXXXXXXXX6998 XXXX XXXX XXXX 6998"
+ ],
+ [
+  "2026-02-09",
+  -1978,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "MOBILE PURCHASE 0205 ACME 2977 LEVITTOWN PA"
+ ],
+ [
+  "2026-02-09",
+  -975,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "MOBILE PURCHASE 0206 MCDONALD'S F3922 LEVITTOWN PA"
+ ],
+ [
+  "2026-02-09",
+  -1681,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "MOBILE PURCHASE 0207 DD/BR #363759 LAWN PA"
+ ],
+ [
+  "2026-02-11",
+  -6101,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "H MART LEVITTO 02/11 #000727614 PURCHASE H MART LEVITTOW LEVITTOWN PA"
+ ],
+ [
+  "2026-02-12",
+  -3390,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "MOBILE PURCHASE 0211 MYUNG GA. LEVITTOWN PA"
+ ],
+ [
+  "2026-02-12",
+  -599,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "CHECKCARD 0211 H MART LEVITTOWN PA LEVITTOWN PA 24431066042376896196890 CKCD 5411 XXXXXXXXXXXX6998 XXXX XXXX XXXX 6998"
+ ],
+ [
+  "2026-02-12",
+  -2756,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "CHECKCARD 0211 SAKURA SUSHI BENSALEM PA 24765016043645847204759 CKCD 5812 XXXXXXXXXXXX6998 XXXX XXXX XXXX 6998"
+ ],
+ [
+  "2026-02-17",
+  -4155,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "CHECKCARD 0213 ACME 2977 LEVITTOWN PA 24231686045648459138335 CKCD 5411 XXXXXXXXXXXX6998 XXXX XXXX XXXX 6998"
+ ],
+ [
+  "2026-02-17",
+  -2277,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "CHECKCARD 0213 MCDONALD'S F3922 LEVITTOWN PA 24427336044720253158319 CKCD 5814 XXXXXXXXXXXX6998 XXXX XXXX XXXX 6998"
+ ],
+ [
+  "2026-02-17",
+  -1849,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "CVS/PHARMACY # 02/14 #000644768 PURCHASE CVS/PHARMACY #02 Levittown PA"
+ ],
+ [
+  "2026-02-17",
+  -1600,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "CHECKCARD 0214 TANDOORI BAKERY PHILADELPHIA PA 24231686046649299656360 CKCD 5812 XXXXXXXXXXXX6998 XXXX XXXX XXXX 6998"
+ ],
+ [
+  "2026-02-17",
+  -3191,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "BELLS MARKET 02/14 #000164728 PURCHASE 1055 BUSTLETON PI FEASTERVILLE PA"
+ ],
+ [
+  "2026-02-17",
+  -10797,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "TJMAXX #0262 02/14 #000263814 PURCHASE TJMAXX #0262 LANGHORNE PA"
+ ],
+ [
+  "2026-02-17",
+  -4239,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "HOMEGOODS #422 02/14 #000361770 PURCHASE HOMEGOODS #422 LANGHORNE PA"
+ ],
+ [
+  "2026-02-17",
+  -10269,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "CHECKCARD 0215 MCGRAW-HILL HIGHER ED 800-338-3987 NY 24036296046744662937326 CKCD 8241 XXXXXXXXXXXX6998 XXXX XXXX XXXX 6998"
+ ],
+ [
+  "2026-02-17",
+  -951,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "THE HOME DEPOT 02/16 #000545060 PURCHASE THE HOME DEPOT #4 TULLYTOWN PA"
+ ],
+ [
+  "2026-02-18",
+  -1000,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "CHECKCARD 0217 MCDONALD'S F3922 LEVITTOWN PA 24427336048720243657582 CKCD 5814 XXXXXXXXXXXX6998 XXXX XXXX XXXX 6998"
+ ],
+ [
+  "2026-02-18",
+  -2834,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "CHECKCARD 0217 JOHN LUCAS PIZZA LEVITTOWN PA 24453886049000010800107 CKCD 5812 XXXXXXXXXXXX6998 XXXX XXXX XXXX 6998"
+ ],
+ [
+  "2026-02-18",
+  -7733,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "ASR FOOD MARKE 02/18 #000019880 PURCHASE ASR FOOD MARKET L PHILADELPHIA PA"
+ ],
+ [
+  "2026-02-23",
+  -15000,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "CHECKCARD 0220 PTC EZ PASS AUTO RE. 877-736-6727 PA 24435656051159976133013 CKCD 4784 XXXXXXXXXXXX6998 XXXX XXXX XXXX 6998"
+ ],
+ [
+  "2026-02-23",
+  -838,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "SUNOCO 0140993 02/21 #000393900 PURCHASE 520 JFK MEMORIAL NEWARK DE"
+ ],
+ [
+  "2026-02-23",
+  -888,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "CHECKCARD 0222 DUNKIN #344609 Q35 LEVITTOWN PA 24943006054383212209649 CKCD 5814 XXXXXXXXXXXX6998 XXXX XXXX XXXX 6998"
+ ],
+ [
+  "2026-02-24",
+  -1012,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "MOBILE PURCHASE 0222 AUNTIE ANNES 3400810 WOODBRIDGE NJ"
+ ],
+ [
+  "2026-02-24",
+  -784,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "MOBILE PURCHASE 0222 STARBUCKS ••••• •••0808 WOODBRIDGE NJ"
+ ],
+ [
+  "2026-02-24",
+  -8000,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "BKOFAMERICA ATM 02/24 #000008588 WITHDRWL FEASTERVILLE FEASTERVILLE PA"
+ ],
+ [
+  "2026-02-25",
+  -6569,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "CHECKCARD 0224 MY DELUXE CAFE FSTRVL TRVOSEPA 24000976055319201517819 CKCD 5812 XXXXXXXXXXXX6998 XXXX XXXX XXXX 6998"
+ ],
+ [
+  "2026-02-26",
+  -1695,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "PURCHASE 0225 AMAZON MKTPL*BE66Z6J32 Amzn.com/billWA"
+ ],
+ [
+  "2026-02-26",
+  -1971,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "MOBILE PURCHASE 0224 ACME 2977 LEVITTOWN PA"
+ ],
+ [
+  "2026-02-26",
+  -1434,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "CHECKCARD 0226 SUNPASS*ACC••••••••• •••-•••-5352 FL 24055236057661024556362 CKCD 4784 XXXXXXXXXXXX6998 XXXX XXXX XXXX 6998"
+ ],
+ [
+  "2026-02-27",
+  -2415,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "CHECKCARD 0226 MCDONALD'S F16244 FAIRLESS HILLPA 24427336057720214213454 CKCD 5814 XXXXXXXXXXXX6998 XXXX XXXX XXXX 6998"
+ ],
+ [
+  "2026-02-18",
+  -1000,
+  "fee",
+  "Service fees",
+  null,
+  "OVERDRAFT ITEM FEE FOR ACTIVITY OF 02-18"
+ ],
+ [
+  "2026-02-19",
+  -1000,
+  "fee",
+  "Service fees",
+  null,
+  "OVERDRAFT ITEM FEE FOR ACTIVITY OF 02-19"
+ ],
+ [
+  "2026-02-19",
+  -1000,
+  "fee",
+  "Service fees",
+  null,
+  "OVERDRAFT ITEM FEE FOR ACTIVITY OF 02-19"
+ ]
+]

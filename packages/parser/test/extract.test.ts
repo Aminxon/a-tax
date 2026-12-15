@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { extractPdf, ExtractError } from '../src/extract'
 import { detectStatement } from '../src/detect'
-import { maskAccountNumbers } from '../src/mask'
+import { maskAccountNumbers, maskRanges } from '../src/mask'
 
 const fixture = (f: string) => new Uint8Array(readFileSync(join(import.meta.dirname, '../../../fixtures/bofa', f)))
 
@@ -48,9 +48,8 @@ describe('extraction on real Bank of America statements (redacted)', () => {
       // positions are present for layout parsing
       expect(r.pages[2].items.length).toBeGreaterThan(50)
       expect(r.pages[2].items.every((i) => Number.isFinite(i.x) && Number.isFinite(i.y))).toBe(true)
-      // no 8–19 digit run survives in stored text or items
-      const leak = /(?<![\d.,/#])\d(?:[ -]?\d){7,18}(?![\d.,/]|[ -]\d)/
-      const offenders = all.split('\n').filter((l) => leak.test(l) && !/\d{3}-\d{3}-\d{4}/.test(l))
+      // masking is complete: running it again finds nothing more to mask
+      const offenders = all.split('\n').filter((l) => maskRanges(l).length > 0)
       expect(offenders).toEqual([])
     })
   }
@@ -66,5 +65,14 @@ describe('extraction on real Bank of America statements (redacted)', () => {
   it('explains broken and non-PDF files', async () => {
     await expect(extractPdf(new TextEncoder().encode('not a pdf at all'))).rejects.toBeInstanceOf(ExtractError)
     await expect(extractPdf(new TextEncoder().encode('not a pdf at all'))).rejects.toThrow(/isn’t a readable PDF/)
+  })
+})
+
+describe('masking edge cases', () => {
+  it('keeps ZIP+4 codes and 8-digit store numbers, but masks 8 digits next to "account"', async () => {
+    const { maskAccountNumbers: m } = await import('../src/mask')
+    expect(m('Tampa, FL 33622-5118')).toBe('Tampa, FL 33622-5118')
+    expect(m('STAPLES 00112565 NEWTOWN')).toBe('STAPLES 00112565 NEWTOWN')
+    expect(m('Account number 12345678')).toBe('Account number ••••5678')
   })
 })

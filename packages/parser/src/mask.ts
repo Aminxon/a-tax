@@ -8,6 +8,9 @@
  */
 const CANDIDATE = /(?<![\d.,/#])\d(?:[ -]?\d){7,18}(?![\d.,/]|[ -]\d)/g
 const PHONE = /^\(?\d{3}\)?[ -]\d{3}-\d{4}$/
+const ZIP4 = /^\d{5}-\d{4}$/
+/** 8-digit runs are store numbers far more often than accounts; mask them only next to an account word. */
+const ACCOUNT_WORD = /(account|acct|card|a\/c)\b[^\n]{0,20}$/i
 
 export interface MaskRange { start: number; end: number }
 
@@ -16,9 +19,10 @@ export function maskRanges(text: string): MaskRange[] {
   const out: MaskRange[] = []
   for (const m of text.matchAll(CANDIDATE)) {
     const s = m[0]
-    if (PHONE.test(s)) continue
+    if (PHONE.test(s) || ZIP4.test(s)) continue
     const digits = s.replace(/\D/g, '')
     if (digits.length < 8 || digits.length > 19) continue
+    if (digits.length === 8 && !ACCOUNT_WORD.test(text.slice(Math.max(0, m.index! - 40), m.index))) continue
     // keep the last 4 digits; mask every digit before them
     let seen = 0
     for (let i = s.length - 1; i >= 0; i--) {

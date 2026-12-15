@@ -1,0 +1,602 @@
+[
+ [
+  "2026-01-02",
+  175000,
+  "credit",
+  "Deposits and other credits",
+  null,
+  "United Silk Rd I DES:PAYROLL INDN: CO ID:9P70309385 CCD"
+ ],
+ [
+  "2026-01-05",
+  2543,
+  "credit",
+  "Deposits and other credits",
+  null,
+  "PURCHASE REFUND 0102 AMAZON MKTPLACE PMTS Amzn.com/billWA 74692166002102746621316 CKCD 5942 XXXXXXXXXXXX6998"
+ ],
+ [
+  "2026-01-05",
+  1027,
+  "credit",
+  "Deposits and other credits",
+  null,
+  "PURCHASE REFUND 0102 AMAZON MKTPLACE PMTS Amzn.com/billWA 74692166002102693537291 CKCD 5942 XXXXXXXXXXXX6998"
+ ],
+ [
+  "2026-01-09",
+  175000,
+  "credit",
+  "Deposits and other credits",
+  null,
+  "United Silk Rd I DES:PAYROLL INDN: CO ID:9P70309385 CCD"
+ ],
+ [
+  "2026-01-16",
+  291141,
+  "credit",
+  "Deposits and other credits",
+  null,
+  "UNITED SILK RD I DES:PAYROLL INDN: CO ID:9P70309385 CCD"
+ ],
+ [
+  "2026-01-20",
+  200,
+  "credit",
+  "Deposits and other credits",
+  null,
+  "Acorns DES:Transfer INDN: CO WEB"
+ ],
+ [
+  "2026-01-23",
+  372615,
+  "credit",
+  "Deposits and other credits",
+  null,
+  "United Silk Rd I DES:PAYROLL INDN: CO ID:9P70309385 CCD"
+ ],
+ [
+  "2026-01-26",
+  6159,
+  "credit",
+  "Deposits and other credits",
+  null,
+  "PURCHASE REFUND 0126 AMAZON MKTPLACE PMTS Amzn.com/billWA 74692166026103434171624 CKCD 5942 XXXXXXXXXXXX6998"
+ ],
+ [
+  "2026-01-30",
+  323274,
+  "credit",
+  "Deposits and other credits",
+  null,
+  "United Silk Rd I DES:PAYROLL INDN: CO ID:9P70309385 CCD"
+ ],
+ [
+  "2026-01-02",
+  -6500,
+  "debit",
+  "Withdrawals and other debits",
+  null,
+  "Zelle payment to for \" \"; Conf# jcolyjygk"
+ ],
+ [
+  "2026-01-02",
+  -75000,
+  "debit",
+  "Withdrawals and other debits",
+  null,
+  "CHASE CREDIT CRD DES:EPAY INDN: CO WEB"
+ ],
+ [
+  "2026-01-05",
+  -22702,
+  "debit",
+  "Withdrawals and other debits",
+  null,
+  "PECO ENERGY COMP DES:BILLPAY ID:PECO ENERGY COM INDN: CO WEB"
+ ],
+ [
+  "2026-01-05",
+  -300,
+  "debit",
+  "Withdrawals and other debits",
+  null,
+  "Subscription DES:Acorns ID:NJ6YW8 INDN: CO WEB"
+ ],
+ [
+  "2026-01-08",
+  -8000,
+  "debit",
+  "Withdrawals and other debits",
+  null,
+  "Zelle payment to for \" \"; Conf# n7vhyzuae"
+ ],
+ [
+  "2026-01-09",
+  -281001,
+  "debit",
+  "Withdrawals and other debits",
+  null,
+  "Zelle payment to EXPRESS TRUCK REPAIR INC for \"Unit 101 invoice 24050\"; Conf# q02ukqo7u"
+ ],
+ [
+  "2026-01-14",
+  -76682,
+  "debit",
+  "Withdrawals and other debits",
+  null,
+  "TESLA INC DES:TESLA MOTO INDN: CO PPD"
+ ],
+ [
+  "2026-01-16",
+  -44000,
+  "debit",
+  "Withdrawals and other debits",
+  null,
+  "Mobile Banking payment to CRD 4720 Confirmation# 1dyhrnepo"
+ ],
+ [
+  "2026-01-20",
+  -12800,
+  "debit",
+  "Withdrawals and other debits",
+  null,
+  "Zelle payment to \" \"; Conf# py8r5phu8"
+ ],
+ [
+  "2026-01-20",
+  -165951,
+  "debit",
+  "Withdrawals and other debits",
+  null,
+  "TRANSPORT FUNDIN DES:LEASE/RENT INDN: CO PPD"
+ ],
+ [
+  "2026-01-20",
+  -31311,
+  "debit",
+  "Withdrawals and other debits",
+  null,
+  "VERIZON WIRELESS DES:PAYMENTS CO PPD"
+ ],
+ [
+  "2026-01-20",
+  -5090,
+  "debit",
+  "Withdrawals and other debits",
+  null,
+  "COMCAST-XFINITY DES:CABLE SVCS INDN: CO PPD"
+ ],
+ [
+  "2026-01-23",
+  -80000,
+  "debit",
+  "Withdrawals and other debits",
+  null,
+  "Online Banking payment to CRD 5010 Confirmation# ••••••4234"
+ ],
+ [
+  "2026-01-23",
+  -100000,
+  "debit",
+  "Withdrawals and other debits",
+  null,
+  "Zelle payment to Conf# k1kq06ai5"
+ ],
+ [
+  "2026-01-26",
+  -2500,
+  "debit",
+  "Withdrawals and other debits",
+  null,
+  "VENMO DES:PAYMENT INDN: CO WEB"
+ ],
+ [
+  "2026-01-02",
+  -2867,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "MOBILE PURCHASE 1230 ACME 2977 LEVITTOWN PA"
+ ],
+ [
+  "2026-01-02",
+  -7506,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "CHECKCARD 1231 ASR MARKET PHILADELPHIA PA 24765016001600712615811 CKCD 5411 XXXXXXXXXXXX6998 XXXX XXXX XXXX 6998"
+ ],
+ [
+  "2026-01-02",
+  -13340,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "CHECKCARD 1231 ALI BABA OLTIN BALIQ PHILADELPHIA PA 24000975365019000497158 CKCD 5812 XXXXXXXXXXXX6998 XXXX XXXX XXXX 6998"
+ ],
+ [
+  "2026-01-02",
+  -16670,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "CHECKCARD 1231 RESTAURANT SHAFRAN INC PHILADELPHIA PA 24801975365600388063778 CKCD 5812 XXXXXXXXXXXX6998 XXXX XXXX XXXX 6998"
+ ],
+ [
+  "2026-01-02",
+  -6095,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "CHECKCARD 1231 P S FLOWERS BENSALEM PA 24116416001600511041944 CKCD 5992 XXXXXXXXXXXX6998 XXXX XXXX XXXX 6998"
+ ],
+ [
+  "2026-01-05",
+  -4000,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "CHECKCARD 0102 TH MIDATLANTIC ST MARY LANGHORNE PA 24755426003730038514785 CKCD 8062 XXXXXXXXXXXX6998 XXXX XXXX XXXX 6998"
+ ],
+ [
+  "2026-01-05",
+  -3857,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "MOBILE PURCHASE 0102 ACME 2977 LEVITTOWN PA"
+ ],
+ [
+  "2026-01-05",
+  -2828,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "CVS/PHARMACY # 01/03 #000820319 MOBILE PURCHASE CVS/PHARMACY #02 Levittown PA"
+ ],
+ [
+  "2026-01-05",
+  -13332,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "CHECKCARD 0104 VZWRLSS*IVR VE 800-922-0204 FL 24692166004103988178810 RECURRING CKCD 4814 XXXXXXXXXXXX6998 XXXX XXXX XXXX 6998"
+ ],
+ [
+  "2026-01-05",
+  -15552,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "CHECKCARD 0104 VERIZONWRLSS*RTCCR VE 800-922-0204 FL 24692166004103988368502 RECURRING CKCD 4814 XXXXXXXXXXXX6998 XXXX XXXX XXXX 6998"
+ ],
+ [
+  "2026-01-05",
+  -4762,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "WAL WAL-MART # 01/03 #000422612 PURCHASE 180 LEVITTOWN CTR LEVITTOWN PA"
+ ],
+ [
+  "2026-01-05",
+  -100,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "CVS/PHARMACY # 01/03 #000149974 PURCHASE CVS/PHARMACY #025 Levittown PA"
+ ],
+ [
+  "2026-01-05",
+  -975,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "CHECKCARD 0103 MCDONALD'S F3922 LEVITTOWN PA 24427336003720241428393 CKCD 5814 XXXXXXXXXXXX6998 XXXX XXXX XXXX 6998"
+ ],
+ [
+  "2026-01-05",
+  -2611,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "CHECKCARD 0103 JOHN LUCAS PIZZA LEVITTOWN PA 24453886004000016300105 CKCD 5812 XXXXXXXXXXXX6998 XXXX XXXX XXXX 6998"
+ ],
+ [
+  "2026-01-05",
+  -9448,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "PURCHASE 0104 AMAZON MKTPL*IC6FT4DV3 Amzn.com/billWA"
+ ],
+ [
+  "2026-01-05",
+  -1483,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "PURCHASE 0104 AMAZON MKTPL*N86HI33M3 Amzn.com/billWA"
+ ],
+ [
+  "2026-01-06",
+  -2120,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "CHECKCARD 0105 CURSOR, AI POWERED IDE CURSOR.COM NY 24011346006100008160166 RECURRING CKCD 5734 XXXXXXXXXXXX6998 XXXX XXXX XXXX 6998"
+ ],
+ [
+  "2026-01-07",
+  -838,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "MOBILE PURCHASE 0105 ACME 2977 LEVITTOWN PA"
+ ],
+ [
+  "2026-01-08",
+  -3901,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "CHECKCARD 0106 ACME 2977 LEVITTOWN PA 24231686007607325380501 CKCD 5411 XXXXXXXXXXXX6998 XXXX XXXX XXXX 6998"
+ ],
+ [
+  "2026-01-12",
+  -1285,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "CHECKCARD 0109 DUNKIN #351099 Q35 FEASTERVILLE PA 24943006010358444465832 CKCD 5814 XXXXXXXXXXXX6998 XXXX XXXX XXXX 6998"
+ ],
+ [
+  "2026-01-12",
+  -335,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "CHECKCARD 0110 STAPLES ••••2565 NEWTOWN PA 24164076011105442255499 CKCD 5943 XXXXXXXXXXXX6998 XXXX XXXX XXXX 6998"
+ ],
+ [
+  "2026-01-12",
+  -2699,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "7-ELEVEN 01/10 #000652809 PURCHASE 7-ELEVEN Levittown PA"
+ ],
+ [
+  "2026-01-20",
+  -3472,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "MOBILE PURCHASE 0116 ACME 2977 LEVITTOWN PA"
+ ],
+ [
+  "2026-01-20",
+  -1481,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "PURCHASE 0117 AMAZON RETA* OG4839RO3 WWW.AMAZON.COWA"
+ ],
+ [
+  "2026-01-20",
+  -1585,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "CHECKCARD 0118 ONEZO BUBBLE TEA (LANG •••-••••5592 IL 24492166018100018700296 CKCD 5812 XXXXXXXXXXXX6998 XXXX XXXX XXXX 6998"
+ ],
+ [
+  "2026-01-20",
+  -1699,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "TJMAXX #0262 01/17 #000331221 MOBILE PURCHASE TJMAXX #0262 LANGHORNE PA"
+ ],
+ [
+  "2026-01-20",
+  -7874,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "CHECKCARD 0117 SAKURA SUSHI BENSALEM PA 24765016018618922241088 CKCD 5812 XXXXXXXXXXXX6998 XXXX XXXX XXXX 6998"
+ ],
+ [
+  "2026-01-20",
+  -4239,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "CHECKCARD 0117 WINE AND SPIRITS 0914 FEASTERVILLE PA 24733096017106378172355 CKCD 5921 XXXXXXXXXXXX6998 XXXX XXXX XXXX 6998"
+ ],
+ [
+  "2026-01-20",
+  -1285,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "BELLS MARKET 01/17 #000469385 PURCHASE 1055 BUSTLETON PI FEASTERVILLE PA"
+ ],
+ [
+  "2026-01-20",
+  -1852,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "CHECKCARD 0118 DUNKIN #341350 YARDLEY PA 24943006019363512310911 CKCD 5814 XXXXXXXXXXXX6998 XXXX XXXX XXXX 6998"
+ ],
+ [
+  "2026-01-20",
+  -5000,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "CHECKCARD 0118 TH MIDATLANTIC ST MARY LANGHORNE PA 24755426019130195685050 CKCD 8062 XXXXXXXXXXXX6998 XXXX XXXX XXXX 6998"
+ ],
+ [
+  "2026-01-20",
+  -7526,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "PURCHASE 0119 AMAZON RETA* VM7T644Z3 WWW.AMAZON.COWA"
+ ],
+ [
+  "2026-01-20",
+  -7206,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "PURCHASE 0119 AMAZON MKTPL*AJ30P1EU3 Amzn.com/billWA"
+ ],
+ [
+  "2026-01-20",
+  -6350,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "EFT 01/19 #000467031 WITHDRWL EFT Edgewater Par NJ"
+ ],
+ [
+  "2026-01-21",
+  -2422,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "MOBILE PURCHASE 0119 ACME 2977 LEVITTOWN PA"
+ ],
+ [
+  "2026-01-21",
+  -7183,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "PURCHASE 0120 AMAZON RETA* 0L8273453 WWW.AMAZON.COWA"
+ ],
+ [
+  "2026-01-21",
+  -6159,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "PURCHASE 0120 AMAZON MKTPL*C209T4OT3 Amzn.com/billWA"
+ ],
+ [
+  "2026-01-23",
+  -13253,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "BELLS MARKET 01/23 #000262473 MOBILE PURCHASE 1055 BUSTLETON PI FEASTERVILLE PA"
+ ],
+ [
+  "2026-01-23",
+  -13111,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "BARNESNOBLE 21 01/23 #000177401 MOBILE PURCHASE BARNESNOBLE 210 C Fairless Hill PA"
+ ],
+ [
+  "2026-01-26",
+  -285,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "CHECKCARD 0123 DUNKIN #345825 Q35 TREVOSE PA 24943006024366358408064 CKCD 5814 XXXXXXXXXXXX6998 XXXX XXXX XXXX 6998"
+ ],
+ [
+  "2026-01-26",
+  -1520,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "CHECKCARD 0123 DUNKIN #345825 Q35 TREVOSE PA 24943006024366358408072 CKCD 5814 XXXXXXXXXXXX6998 XXXX XXXX XXXX 6998"
+ ],
+ [
+  "2026-01-27",
+  -1648,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "HOBBYLOBBY 01/27 #000255225 PURCHASE HOBBYLOBBY LAWRENCEVILLE NJ"
+ ],
+ [
+  "2026-01-28",
+  -1123,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "CHECKCARD 0127 MCDONALD'S F1045 BENSALEM PA 24427336027720224121330 CKCD 5814 XXXXXXXXXXXX6998 XXXX XXXX XXXX 6998"
+ ],
+ [
+  "2026-01-29",
+  -2012,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "PURCHASE 0129 AMAZON MKTPL*TH8V65RF3 Amzn.com/billWA"
+ ],
+ [
+  "2026-01-29",
+  -1759,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "CHECKCARD 0127 BURGER KING #9425 BENSALEM PA 24941446028081593471654 CKCD 5814 XXXXXXXXXXXX6998 XXXX XXXX XXXX 6998"
+ ],
+ [
+  "2026-01-29",
+  -3709,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "PURCHASE 0128 AMAZON MKTPL*NI3L21PL3 Amzn.com/billWA"
+ ],
+ [
+  "2026-01-30",
+  -975,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "CHECKCARD 0129 MCDONALD'S F3922 LEVITTOWN PA 24427336029720245960805 CKCD 5814 XXXXXXXXXXXX6998 XXXX XXXX XXXX 6998"
+ ],
+ [
+  "2026-01-30",
+  -3047,
+  "debit",
+  "Withdrawals and other debits",
+  "Card account ••6998",
+  "CHECKCARD 0129 JOHN LUCAS PIZZA LEVITTOWN PA 24453886030000018900256 CKCD 5812 XXXXXXXXXXXX6998 XXXX XXXX XXXX 6998"
+ ],
+ [
+  "2026-01-20",
+  -1000,
+  "fee",
+  "Service fees",
+  null,
+  "OVERDRAFT ITEM FEE FOR ACTIVITY OF 01-20"
+ ],
+ [
+  "2026-01-20",
+  -1000,
+  "fee",
+  "Service fees",
+  null,
+  "OVERDRAFT ITEM FEE FOR ACTIVITY OF 01-20"
+ ],
+ [
+  "2026-01-20",
+  -250,
+  "fee",
+  "Service fees",
+  null,
+  "EFT 01/19 #000467031 WITHDRWL EFT Edgewater Par NJ FEE CKCD XXXXXXXXXXXX6998"
+ ]
+]
