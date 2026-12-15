@@ -64,6 +64,8 @@ In Netlify: **Add new project → Import an existing project → GitHub → `a-t
 
 Anything starting with `VITE_` ends up in the browser. Never put a secret in a `VITE_` variable.
 
+`VITE_` values are copied into the site when it's built, so after adding or changing one, the site must be built again: push a commit, or in Netlify use **Deploys → Trigger deploy → Clear cache and deploy site**. Until then the site shows "This site isn't connected to its database yet". (In Netlify's newer layout, variables live under **Manage → Keys and secrets**.)
+
 ## Updating the database after a new release
 
 Run the newest `supabase/setup.sql` in the SQL Editor again. It's written to be safe to re-run: it only adds what's missing and replaces functions and policies with their new versions. Your data is untouched.
