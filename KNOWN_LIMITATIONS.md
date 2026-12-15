@@ -1,4 +1,4 @@
-# Known limitations (after Phase 4)
+# Known limitations (after Phase 5)
 
 - **End-to-end browser tests are not written yet.** They need a live Supabase project (email links, MFA). The database rules are fully tested against real Postgres; the Playwright suite (sign up → invite → upload → review → export) lands in Phase 6.
 - **Supabase's built-in email sends only a few messages per hour.** Fine for a test with 2–3 people. Set up custom SMTP (DEPLOY.md step 1.7) before inviting the family.
@@ -17,3 +17,8 @@
 - **Above 20,000 rows, grouping shows one line per group** (count and total); click a group to see its rows. Below 20,000, groups expand inline.
 - **The grid doesn't update live** when someone else edits; it refreshes when you come back to the page or press refresh.
 - **Bulk edit changes up to 5,000 rows per save**; larger selections are saved in batches of 5,000, each all-or-nothing.
+- **Reports load all their rows into the browser** to build charts and files. Tested to 100,000 rows; much larger reports will be slow on phones.
+- **Monthly emails need `RESEND_API_KEY` and `EMAIL_FROM`** and a full Netlify deploy (not drag-and-drop). Until then a schedule is saved but nothing is sent; the failure shows on the schedule. Attachments are limited to about 40 MB per email by the email service.
+- **Monthly emails go out at 13:00 UTC** (8 AM Eastern in winter, 9 AM in summer), not in each household's own time zone.
+- **A report's tags filter matches any of the tags**, not all of them.
+- **Reports and links show the household's current names** for categories, members and accounts, not the names at the time of the transaction.

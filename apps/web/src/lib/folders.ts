@@ -5,7 +5,7 @@ import type { Role } from './types'
 const unwrap = <T,>(r: { data: T | null; error: unknown }): T => { if (r.error) throw r.error; return r.data as T }
 
 export interface Grant { id: string; folder_id: string; member_id: string | null; role: Role | null; access: 'read' | 'write' }
-export interface TrashItem { kind: 'folder' | 'statement'; id: string; name: string; batch: string; deleted_at: string; purge_at: string; deleted_by: string | null; items: number }
+export interface TrashItem { kind: 'folder' | 'statement' | 'report'; id: string; name: string; batch: string; deleted_at: string; purge_at: string; deleted_by: string | null; items: number }
 
 export function useGrants(householdId?: string) {
   return useQuery({

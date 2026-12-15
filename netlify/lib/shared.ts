@@ -10,7 +10,9 @@ export function env(name: string): string {
 
 /** One direct Postgres connection (Supabase pooler URL). The worker switches to the service role inside it. */
 export async function connect(): Promise<pg.Client> {
-  const client = new pg.Client({ connectionString: env('SUPABASE_DB_URL'), ssl: { rejectUnauthorized: false }, statement_timeout: 60_000 })
+  const url = env('SUPABASE_DB_URL')
+  // Supabase needs TLS; a local test database can opt out with sslmode=disable
+  const client = new pg.Client({ connectionString: url, ssl: /sslmode=disable/.test(url) ? false : { rejectUnauthorized: false }, statement_timeout: 60_000 })
   await client.connect()
   return client
 }

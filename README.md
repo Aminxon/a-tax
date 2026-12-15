@@ -2,7 +2,7 @@
 
 Drop in bank statement PDFs; get every transaction stored, organized and ready for your accountant. Built for families: one shared household, a role for each person.
 
-**Status: Phase 4 of 6 complete.** Accounts, households, roles and activity log; bulk upload and processing queue; parsing with completeness checks (Bank of America checking and Chase credit cards proven to the cent, general and AI readers for other banks, always reviewed); transactions grid with saved views, selection totals, inline and bulk edits, receipts; nested folders with sharing and a 30-day trash. Accuracy per bank: [fixtures/ACCURACY.md](fixtures/ACCURACY.md). See [Roadmap](#roadmap).
+**Status: Phase 5 of 6 complete.** Accounts, households, roles and activity log; bulk upload and processing queue; parsing with completeness checks (Bank of America checking and Chase credit cards proven to the cent, general and AI readers for other banks, always reviewed); transactions grid with saved views, selection totals, inline and bulk edits, receipts; nested folders with sharing and a 30-day trash; reports with 6 templates, charts, Excel/PDF/CSV exports, household sharing, revocable read-only links and monthly emails. Accuracy per bank: [fixtures/ACCURACY.md](fixtures/ACCURACY.md). See [Roadmap](#roadmap).
 
 ## Architecture
 
@@ -28,7 +28,8 @@ apps/web/              React 19 + Vite + Tailwind 4 + shadcn/ui + TanStack Query
   src/app/             providers, router and guards, layout
   src/features/        auth, onboarding, invite, members, settings, activity, dashboard
   src/components/ui/   shadcn components
-netlify/functions/     send-invite (sync), parse-statement-background (15 min), sweep-jobs (every minute), purge-trash (daily)
+netlify/functions/     send-invite (sync), parse-statement-background (15 min), sweep-jobs (every minute), purge-trash (daily),
+                       share-report (sync, read-only links), due-reports (hourly) + report-email-background
 packages/parser/       PDF text extraction with positions, account-number masking, bank detection
 packages/worker/       the job runner the background function uses (tested against real Postgres)
 supabase/migrations/   schema, RLS, triggers, functions (source of truth)
@@ -99,5 +100,5 @@ One file per bank in `packages/parser/src/banks/`, a redacted statement and its 
 2. **Storage, bulk upload (50+ PDFs, folders, ZIP), processing queue** · done
 3. **Parsing engine, completeness checks, review screen** · done for Bank of America checking and Chase cards; other banks as statements arrive
 4. **Transactions grid, saved views, selection stats, folders** · done
-5. Reports, exports, sharing, scheduled emails
+5. **Reports, exports, sharing, scheduled emails** · done
 6. Hardening, performance, full Playwright suite, deploy polish

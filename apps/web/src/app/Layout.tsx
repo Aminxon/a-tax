@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { LayoutDashboard, Table2, FolderTree, Users, Settings, Upload, FileText, PanelRight, Moon, Sun, Monitor, LogOut, ChevronsUpDown, Plus, Check, Menu } from 'lucide-react'
+import { LayoutDashboard, Table2, FolderTree, BarChart3, Users, Settings, Upload, FileText, PanelRight, Moon, Sun, Monitor, LogOut, ChevronsUpDown, Plus, Check, Menu } from 'lucide-react'
 import { useAuth } from './auth'
 import { useHousehold } from './household'
 import { useTheme } from './theme'
@@ -21,6 +21,7 @@ const NAV = [
   { to: '/transactions', label: 'Transactions', icon: Table2 },
   { to: '/statements', label: 'Statements', icon: FileText },
   { to: '/folders', label: 'Folders', icon: FolderTree },
+  { to: '/reports', label: 'Reports', icon: BarChart3 },
   { to: '/members', label: 'Members', icon: Users },
   { to: '/settings', label: 'Settings', icon: Settings },
 ]

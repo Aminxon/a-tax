@@ -21,6 +21,9 @@ import { StatementsPage } from '@/features/statements/StatementsPage'
 import { ReviewPage } from '@/features/review/ReviewPage'
 import { TransactionsPage } from '@/features/transactions/TransactionsPage'
 import { FoldersPage } from '@/features/folders/FoldersPage'
+import { ReportsPage } from '@/features/reports/ReportsPage'
+import { ReportBuilder } from '@/features/reports/ReportBuilder'
+import { SharedLinkPage } from '@/features/reports/SharedLinkPage'
 import { HouseholdSettings, NewHousehold, ProfileSettings, SecuritySettings } from '@/features/settings/Settings'
 
 function FullPage({ children }: { children?: React.ReactNode }) {
@@ -63,6 +66,7 @@ export function Router() {
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/auth/callback" element={<AuthCallback />} />
         <Route path="/invite/:token" element={<AcceptInvite />} />
+        <Route path="/r/:token" element={<SharedLinkPage />} />
         <Route element={<RequireSession />}>
           <Route path="/mfa" element={<MfaChallengePage />} />
           <Route path="/mfa/setup" element={<MfaRequiredPage />} />
@@ -75,6 +79,9 @@ export function Router() {
             <Route path="/statements/:id" element={<ReviewPage />} />
             <Route path="/transactions" element={<TransactionsPage />} />
             <Route path="/folders" element={<FoldersPage />} />
+            <Route path="/reports" element={<ReportsPage />} />
+            <Route path="/reports/new" element={<ReportBuilder key="new" />} />
+            <Route path="/reports/:id" element={<ReportBuilder />} />
             <Route path="/members" element={<MembersPage />} />
             <Route path="/settings" element={<ProfileSettings />} />
             <Route path="/settings/security" element={<SecuritySettings />} />

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ChevronDown, ChevronRight, Copy, Folder as FolderIcon, FolderInput, FolderPlus, MoreHorizontal, Pencil, RotateCcw, Share2, Trash2, FileText, Table2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, Copy, Folder as FolderIcon, FolderInput, FolderPlus, MoreHorizontal, Pencil, RotateCcw, Share2, Trash2, FileText, Table2, BarChart3 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useHousehold, useRole } from '@/app/household'
 import { PageHeader } from '@/app/Layout'
@@ -320,7 +320,7 @@ function TrashList({ hh, onRestore }: { hh: string; onRestore: (batch: string, n
         const days = Math.max(0, Math.ceil((new Date(t.purge_at).getTime() - Date.now()) / 86_400_000))
         return (
           <li key={t.batch} className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm">
-            {t.kind === 'folder' ? <FolderIcon className="size-4 text-muted-foreground" /> : <FileText className="size-4 text-muted-foreground" />}
+            {t.kind === 'folder' ? <FolderIcon className="size-4 text-muted-foreground" /> : t.kind === 'report' ? <BarChart3 className="size-4 text-muted-foreground" /> : <FileText className="size-4 text-muted-foreground" />}
             <span className="font-medium">{t.name}</span>
             {t.kind === 'folder' && <span className="text-muted-foreground">{t.items} statement{t.items === 1 ? '' : 's'}</span>}
             <span className="text-muted-foreground">Deleted {timeAgo(t.deleted_at)}{t.deleted_by ? ` by ${t.deleted_by}` : ''}</span>

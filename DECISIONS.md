@@ -47,6 +47,13 @@ Choices made where the brief left room, newest last. Each one can be revisited.
 | 41 | 2026-12-15 | Transaction visibility is checked once per query against the set of readable statements, not once per row | The per-row check took 10 s at 120,000 rows; the set check takes 0.05 s with the same rules. |
 | 42 | 2026-12-15 | Uploading into a folder needs write access to it; the grid only shows editors on rows the person can actually change | People aren't offered edits that would fail. |
 | 43 | 2026-12-15 | Saved views are personal, can be shared with the household (read-only for others), and each person picks one default | Everyone keeps their own layout; a shared "Accountant view" still can't be changed by others. |
+| 44 | 2026-12-15 | Report filters are compiled by the database (`report_spec`) for every path: the builder, shared reports, links and emails | One definition always gives the same rows. Filters are data, never SQL. |
+| 45 | 2026-12-15 | Reports always leave out duplicates from overlapping statements, and leave out transfers between accounts unless asked | Moving money between your own accounts isn't spending, and a duplicate would double-count. Both are stated on every report and export. |
+| 46 | 2026-12-15 | Only owners and admins can share a report with the household, create links or schedule emails. A shared report shows everything its filters match; only the dates can be changed by others | A shared report is "what the admin sees", so it needs no extra folder grants for the accountant. It stops being shared if its creator stops being an owner or admin. |
+| 47 | 2026-12-15 | Read-only links: random 256-bit token, only its SHA-256 stored, 1–90 days, revocable, frozen dates, rate-limited, 1,000 rows per response | Works without an account for an outside accountant, and stops at once when turned off. |
+| 48 | 2026-12-15 | Exports are built in the browser (and by the email sender) from the same code: XLSX written directly (Summary, Details, Statements sheets), PDF with jsPDF, CSV with a BOM and formula-safe text | No file passes through a function from the browser; amounts are real numbers and dates real dates in Excel. |
+| 49 | 2026-12-15 | Monthly emails cover the previous calendar month and go out on the chosen day (1–28) at 13:00 UTC; a schedule is moved to next month when claimed | A crash can't send twice; every send or failure is saved on the schedule and in the activity log. |
+| 50 | 2026-12-15 | Reports load every row (1,000 per request) and check the count before showing anything | No cap and no silent truncation: if rows change mid-load, the report asks to be run again instead of showing partial totals. |
 
 ## Completeness checks (decision 4)
 

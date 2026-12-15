@@ -9,6 +9,7 @@
     "typescript": "^5.7.0"
   },
   "dependencies": {
+    "@a-tax/reports": "workspace:^",
     "@a-tax/worker": "workspace:^",
     "@napi-rs/canvas": "^1.2.1",
     "@supabase/supabase-js": "^2",

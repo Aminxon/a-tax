@@ -170,7 +170,7 @@ revoke all on function public.write_activity(uuid, text, text, text, text, jsonb
 -- Returns only the keys whose values changed, minus secrets.
 create or replace function public.jsonb_diff(p_old jsonb, p_new jsonb, out o_before jsonb, out o_after jsonb)
 language plpgsql immutable set search_path = '' as $$
-declare k text; hidden text[] := array['token_hash', 'updated_at'];
+declare k text; hidden text[] := array['token_hash', 'updated_at', 'trash_batch'];
 begin
   o_before := '{}'::jsonb; o_after := '{}'::jsonb;
   for k in select jsonb_object_keys(coalesce(p_new, '{}'::jsonb) || coalesce(p_old, '{}'::jsonb)) loop

@@ -696,7 +696,8 @@ create or replace view public.transaction_rows with (security_invoker = true) as
          t.description_raw, t.description, t.merchant, t.check_number, t.source_page, t.confidence,
          t.category_id, t.category_source, t.notes, t.tags, t.tax_deductible, t.business_use, t.reimbursable, t.receipt_path,
          t.duplicate_of, t.manual, t.edited_at, t.created_at,
-         s.folder_id, s.owner_member_id, s.uploaded_by, s.file_name as statement_name, s.status as statement_status
+         s.folder_id, s.owner_member_id, s.uploaded_by, s.file_name as statement_name, s.status as statement_status,
+         s.period_start as statement_period_start, s.period_end as statement_period_end
   from public.transactions t
   join public.statements s on s.id = t.statement_id
   where t.deleted_at is null and s.deleted_at is null;
@@ -718,6 +719,7 @@ returns text language sql immutable set search_path = '' as $$
     when 'confidence' then 'r.confidence' when 'source_page' then 'r.source_page' when 'tags' then 'r.tags'
     when 'month' then 'to_char(r.txn_date, ''YYYY-MM'')' when 'receipt' then '(r.receipt_path is not null)'
     when 'duplicate' then '(r.duplicate_of is not null)'
+    when 'category_kind' then '(select c.kind::text from public.categories c where c.id = r.category_id)'
     else null end;
 $$;
 
@@ -745,6 +747,7 @@ begin
       when 'not_in' then format('(%s is null or %s::text <> all (%L::text[]))', v_col, v_col, (select array_agg(x) from jsonb_array_elements_text(v_val) x))
       when 'contains' then format('%s::text ilike %L', v_col, '%' || replace(replace(v_val #>> '{}', '%', '\%'), '_', '\_') || '%')
       when 'has_tag' then format('r.tags @> array[%L]::text[]', v_val #>> '{}')
+      when 'tags_any' then format('r.tags && %L::text[]', (select array_agg(x) from jsonb_array_elements_text(v_val) x))
       when 'gte' then format('%s >= %L', v_col, v_val #>> '{}')
       when 'lte' then format('%s <= %L', v_col, v_val #>> '{}')
       when 'is_null' then format('%s is null', v_col)

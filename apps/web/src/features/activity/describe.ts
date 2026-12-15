@@ -46,6 +46,22 @@ const VERBS: Record<string, string> = {
   'view.shared': 'shared the view',
   'view.unshared': 'stopped sharing the view',
   'view.deleted': 'deleted the view',
+  'report.created': 'saved the report',
+  'report.updated': 'updated the report',
+  'report.shared': 'shared with the household:',
+  'report.unshared': 'stopped sharing',
+  'report.deleted': 'moved to the trash:',
+  'report.restored': 'restored the report',
+  'report.ran': 'ran the report',
+  'report.exported': 'exported',
+  'report.emailed': 'emailed the report',
+  'report.email_failed': 'couldn’t email the report',
+  'report.scheduled': 'set up a monthly email for',
+  'report.schedule_changed': 'changed the monthly email for',
+  'report.unscheduled': 'removed the monthly email for',
+  'report.link_created': 'created a read-only link to',
+  'report.link_revoked': 'turned off a read-only link to',
+  'report.link_viewed': 'recorded a visit to a read-only link for',
   'categories.created': 'created the category',
   'categories.updated': 'updated the category',
   'category_rules.created': 'added a category rule',
@@ -59,7 +75,7 @@ export function describe(e: ActivityEntry) {
   return { actor: e.actor_label ?? 'System', verb, object: self && e.action !== 'household.updated' ? null : e.object_label }
 }
 
-const FIELD: Record<string, string> = { txn_date: 'Date', amount_cents: 'Amount', type: 'Type', description: 'Description', merchant: 'Merchant', category_id: 'Category', notes: 'Notes', tags: 'Tags', tax_deductible: 'Tax-deductible', business_use: 'Business / personal', reimbursable: 'Reimbursable', receipt_path: 'Receipt', duplicate_of: 'Duplicate of', status: 'Status', status_reason: 'Reason', folder_id: 'Folder', owner_member_id: 'Member', file_name: 'File', parent_id: 'Parent folder', access: 'Access', who: 'Who', full_name: 'Name', phone: 'Phone', timezone: 'Time zone', currency: 'Currency', default_currency: 'Currency', name: 'Name', role: 'Role', display_name: 'Display name', onboarded_at: 'Onboarded', email: 'Email', deleted_at: 'Deleted', revoked_at: 'Revoked', accepted_at: 'Accepted', expires_at: 'Expires', last_sent_at: 'Last sent', send_count: 'Times sent' }
+const FIELD: Record<string, string> = { txn_date: 'Date', amount_cents: 'Amount', type: 'Type', description: 'Description', merchant: 'Merchant', category_id: 'Category', notes: 'Notes', tags: 'Tags', tax_deductible: 'Tax-deductible', business_use: 'Business / personal', reimbursable: 'Reimbursable', receipt_path: 'Receipt', duplicate_of: 'Duplicate of', status: 'Status', status_reason: 'Reason', folder_id: 'Folder', owner_member_id: 'Member', file_name: 'File', parent_id: 'Parent folder', access: 'Access', who: 'Who', full_name: 'Name', phone: 'Phone', timezone: 'Time zone', currency: 'Currency', default_currency: 'Currency', name: 'Name', role: 'Role', display_name: 'Display name', onboarded_at: 'Onboarded', email: 'Email', deleted_at: 'Deleted', revoked_at: 'Revoked', accepted_at: 'Accepted', expires_at: 'Expires', last_sent_at: 'Last sent', send_count: 'Times sent', format: 'Format', rows: 'Rows', from: 'From', to: 'To', recipients: 'Recipients', day_of_month: 'Day of month', active: 'On', error: 'Error' }
 
 export function fmtValue(k: string, v: unknown): string {
   if (v === null || v === undefined || v === '') return '—'
@@ -91,6 +107,7 @@ export const OBJECT_TYPES = [
   { value: 'transaction', label: 'Transactions' },
   { value: 'folder', label: 'Folders' },
   { value: 'view', label: 'Saved views' },
+  { value: 'report', label: 'Reports' },
 ]
 
 export function linkFor(e: ActivityEntry): string | null {
@@ -101,6 +118,7 @@ export function linkFor(e: ActivityEntry): string | null {
     case 'statement': return e.action === 'statement.deleted' ? '/folders' : `/statements/${e.object_id}`
     case 'folder': return '/folders'
     case 'transaction': case 'view': return '/transactions'
+    case 'report': return e.action === 'report.deleted' || !e.object_id ? '/reports' : `/reports/${e.object_id}`
     default: return null
   }
 }
