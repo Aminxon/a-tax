@@ -62,6 +62,9 @@ jobs:
       - name: Web app tests
         run: pnpm --filter @a-tax/web test
 
+      - name: Browser test helpers
+        run: pnpm --filter @a-tax/e2e test:totp && pnpm --filter @a-tax/e2e exec tsc --noEmit -p .
+
       - name: Production build
         run: pnpm build
         env:

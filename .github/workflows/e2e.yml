@@ -1,0 +1,35 @@
+name: End-to-end
+
+# Run by hand (Actions → End-to-end → Run workflow) against a deployed site.
+# Needs repository secrets E2E_BASE_URL, SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.
+# The test makes throwaway accounts named e2e-*@example.com and deletes them at the end.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  journey:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @a-tax/e2e exec playwright install --with-deps chromium
+      - run: pnpm --filter @a-tax/e2e test
+        env:
+          E2E_BASE_URL: ${{ secrets.E2E_BASE_URL }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: e2e/playwright-report
+          retention-days: 7

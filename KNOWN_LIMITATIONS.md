@@ -1,11 +1,11 @@
-# Known limitations (after Phase 5)
+# Known limitations (after Phase 6)
 
-- **End-to-end browser tests are not written yet.** They need a live Supabase project (email links, MFA). The database rules are fully tested against real Postgres; the Playwright suite (sign up → invite → upload → review → export) lands in Phase 6.
+- **The browser journey test (sign up → invite → upload → review → export) is written but has not run yet.** It needs a deployed site with its own database, real email confirmation and two-step sign-in, so it runs by hand from GitHub Actions (DEPLOY.md step 5). Every other test runs on every push.
 - **Supabase's built-in email sends only a few messages per hour.** Fine for a test with 2–3 people. Set up custom SMTP (DEPLOY.md step 1.7) before inviting the family.
 - **Invite emails need the Netlify function.** A drag-and-drop deploy can't run it; the app then shows a link to copy instead.
 - **Changing your sign-in email** isn't in the UI yet.
 - **Activity for members/viewers** shows their own actions, changes made to them, and changes to folders, statements and transactions they can see.
-- **The app bundle is 620 KB** (180 KB gzipped). Code splitting is part of Phase 6 performance work.
+- **The first visit downloads about 250 KB** (gzipped, CSS included), mostly React and the Supabase client; each screen loads the first time it's opened. The PDF viewer and Excel/PDF writers (about 140 KB each) load only when used.
 - **Undo** covers profile edits, household renames and role changes made in the last 7 days. More object types follow as they're built.
 - **Banks read automatically so far: Bank of America (checking) and Chase (credit cards).** Chase checking and the other 8 banks follow; each needs a real (redacted) statement to prove it. Statements from other banks are read by the general reader, then by the AI reader if that can't prove them; either way they always go to review.
 - **The Chase credit card parser has been proven on one real statement that had only a payment and interest.** Purchases, refunds and fees are covered by a layout test built from Chase's format; a real statement with purchases will confirm them.
@@ -22,3 +22,9 @@
 - **Monthly emails go out at 13:00 UTC** (8 AM Eastern in winter, 9 AM in summer), not in each household's own time zone.
 - **A report's tags filter matches any of the tags**, not all of them.
 - **Reports and links show the household's current names** for categories, members and accounts, not the names at the time of the transaction.
+- **Download everything builds the zip in the browser.** Households with several GB of PDFs may run out of memory on a phone; use a computer. Files that can't be fetched are listed in `MISSING_FILES.txt` inside the zip.
+- **Deleting an account replaces the person's name in activity logs with "Deleted user"**, but names typed into other places (notes, report names, invite emails in the log's before/after details) stay until the household itself is deleted.
+- **A household's owner can't delete their account while other people are in it.** They hand over ownership first (Members page), or delete the household.
+- **Deleted households are erased 30 days later**, by the daily cleanup. Until then the owner's data is still in the database and backups; Supabase's own backups keep it for their retention period after that.
+- **Function access is closed by default.** New database functions added later must be granted to `authenticated` explicitly (the hardening migration only covers functions that exist when it runs; re-running setup.sql re-applies it).
+- **No billing.** The plan shows "Free test plan"; nothing is charged and no payment details are collected.

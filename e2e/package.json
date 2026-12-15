@@ -1,0 +1,13 @@
+{
+  "name": "@a-tax/e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "test:totp": "node --test totp.test.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@supabase/supabase-js": "^2.49.0"
+  }
+}

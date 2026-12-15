@@ -13,7 +13,12 @@ About 15 minutes. You need a free [Supabase](https://supabase.com) account and a
 5. **Two-step verification** (TOTP) is on by default under **Authentication → Multi-Factor**. Leave it on; owners are required to use it.
 6. Optional, **Google sign-in**: **Authentication → Sign In / Providers → Google**, paste a Google OAuth client ID and secret. Until you do, the Google button shows "Google sign-in is not turned on for this site yet."
 7. Recommended, **email delivery**: Supabase's built-in email sender only sends a few emails per hour, which is fine for a test but not for real use. Under **Authentication → Emails → SMTP Settings**, plug in [Resend](https://resend.com) (host `smtp.resend.com`, port 465, user `resend`, password = your Resend API key).
-8. Open **Project Settings → API** and copy the **Project URL** and the **anon / publishable** key. Both are safe to put in the browser; Row Level Security protects the data.
+8. **Harden sign-in** (recommended before inviting family):
+   - **Authentication → Sign In / Providers → Email**: minimum password length **10**, require lowercase, uppercase and digits (the app asks for the same), and turn on **Leaked password protection** if your plan has it.
+   - **Authentication → Rate Limits**: keep the defaults or lower them; they limit sign-in, sign-up and email attempts per IP.
+   - **Authentication → Sessions**: optionally set an inactivity timeout (for example 7 days).
+9. **Backups**: on the free plan Supabase keeps daily backups for a short time only. For real family data, upgrade to a plan with point-in-time recovery, or use the owner's **Settings → Household → Download everything** regularly.
+10. Open **Project Settings → API** and copy the **Project URL** and the **anon / publishable** key. Both are safe to put in the browser; Row Level Security protects the data.
 
 ## 2. Put the site on Netlify
 
@@ -40,9 +45,9 @@ Netlify Drop only hosts static files, so no functions run: no invite emails (the
 1. Build once with your values: `VITE_SUPABASE_URL=… VITE_SUPABASE_ANON_KEY=… pnpm install && pnpm build`
 2. Drag `apps/web/dist` onto <https://app.netlify.com/drop>.
 
-### Option C: Git (later)
+### Option C: Git (recommended now that the code is on GitHub)
 
-Push this folder to a GitHub repository and import it in Netlify. `netlify.toml` already holds the build command, publish folder, functions folder, SPA redirect and security headers. Add the environment variables below in **Site configuration → Environment variables**.
+In Netlify: **Add new project → Import an existing project → GitHub → `a-tax`**. Leave the build settings as they are; `netlify.toml` already holds the build command, publish folder, functions folder, SPA redirect and security headers. Add the environment variables below in **Site configuration → Environment variables**, then **Deploys → Trigger deploy**. From then on every push to `main` deploys by itself, and every pull request gets its own preview address.
 
 ## 3. Environment variables
 
@@ -53,9 +58,9 @@ Push this folder to a GitHub repository and import it in Netlify. `netlify.toml`
 | `VITE_APP_URL` | Links in invites | No |
 | `RESEND_API_KEY` | `send-invite` and monthly report emails (`report-email-background`) | **Yes**, Netlify only |
 | `EMAIL_FROM` | Invites and report emails, e.g. `A Tax <reports@yourdomain.com>` | No |
-| `SUPABASE_SERVICE_ROLE_KEY` | Background worker (reads uploaded PDFs) and daily trash purge (deletes files older than 30 days). Supabase → Project Settings → API Keys → **secret / service_role** | **Yes**, Netlify only, never `VITE_` |
+| `SUPABASE_SERVICE_ROLE_KEY` | Background worker (reads uploaded PDFs), daily trash purge (deletes files older than 30 days, and households 30 days after their owner deleted them) and account deletion. Supabase → Project Settings → API Keys → **secret / service_role** | **Yes**, Netlify only, never `VITE_` |
 | `ANTHROPIC_API_KEY` | Background worker's AI reader, used only for layouts no built-in reader knows. Optional: without it those statements stop at Needs review with their pages stored. Create one at console.anthropic.com → API Keys | **Yes**, Netlify only |
-| `SUPABASE_DB_URL` | Background worker, sweeper, daily trash purge, read-only report links and monthly report emails. Supabase → **Connect** → Transaction pooler URI (port 6543), with your database password filled in | **Yes**, Netlify only |
+| `SUPABASE_DB_URL` | Background worker, sweeper, daily trash purge, account deletion, read-only report links and monthly report emails. Supabase → **Connect** → Transaction pooler URI (port 6543), with your database password filled in | **Yes**, Netlify only |
 
 Anything starting with `VITE_` ends up in the browser. Never put a secret in a `VITE_` variable.
 
@@ -67,8 +72,22 @@ Run the newest `supabase/setup.sql` in the SQL Editor again. It's written to be 
 
 Netlify → **Domain management → Add a domain**, follow the DNS steps; HTTPS is automatic. Then update `VITE_APP_URL`, the Supabase **Site URL** and **Redirect URLs** to the new domain, and redeploy.
 
-## 5. Check it works
+## 5. Automatic checks on GitHub
+
+Every push runs `.github/workflows/ci.yml`: the database and permission tests against a real Postgres, every parser fixture, the worker, the report exports, the web app tests, type checks, a production build and a dependency audit. A red ✗ on a commit means don't deploy it.
+
+The full browser journey (sign up → invite → upload → review → export) is `.github/workflows/e2e.yml`. It runs by hand against a deployed site, because it needs real email confirmation and two-step sign-in:
+
+1. GitHub → the repository → **Settings → Secrets and variables → Actions → New repository secret**. Add `E2E_BASE_URL` (the site address), `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
+2. **Actions → End-to-end → Run workflow.**
+
+It creates two throwaway accounts (`e2e-…@example.com`) and deletes them, with their household and files, at the end. Point it at a test copy of the site and database rather than the one with your family's data.
+
+## 6. Check it works
 
 1. Open the site, create an account, click the link in the verification email.
 2. Fill in your profile, create a household. You'll be asked to set up an authenticator app (owners must).
 3. Invite someone from **Members**. The activity panel on the right should show the invite immediately.
+4. Upload a statement on **Upload**. Within a minute or two it shows **Verified** (or **Needs review** with the reason) on **Statements**. Open it to see the PDF beside every parsed row, then **Approve**.
+5. Open **Reports → Monthly expense summary**, then **Export** to Excel, PDF or CSV. The dashboard shows this month's totals.
+6. As the owner, **Settings → Household → Download everything** gives you a zip of all your data. Keep one somewhere safe.
