@@ -2,7 +2,7 @@
 
 Drop in bank statement PDFs; get every transaction stored, organized and ready for your accountant. Built for families: one shared household, a role for each person.
 
-**Status: Phase 2 of 6 complete** (accounts, households, roles, invites, activity log; bulk upload and processing queue). See [Roadmap](#roadmap).
+**Status: Phase 3 of 6 in progress.** Phases 1–2 complete (accounts, households, roles, invites, activity log; bulk upload and processing queue). Phase 3 so far: Bank of America parsing proven to the cent, transactions, categories, review screen. See [Roadmap](#roadmap).
 
 ## Architecture
 

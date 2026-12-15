@@ -30,21 +30,41 @@ beforeAll(async () => {
 afterAll(async () => { db?.release(); await pool?.end() })
 
 describe('background worker', () => {
-  it('processes both real statements: pages stored, bank detected, honest status', async () => {
+  it('reads every transaction on both real statements, proves them, and marks them done', async () => {
     const a = await upload('jan.pdf', new Uint8Array(readFileSync(join(fixtures, 'bofa-business-checking-2026-01.pdf'))))
     const b = await upload('feb.pdf', new Uint8Array(readFileSync(join(fixtures, 'bofa-business-checking-2026-02.pdf'))))
     const results = await drain(db, files, { worker: 'test', firstJob: a.job, budgetMs: 60_000 })
-    expect(results.map((r) => r.status)).toEqual(['needs_review', 'needs_review'])
-    const rows = (await pool.query('select id, status, page_count, bank_hint, status_reason from public.statements where id = any($1) order by file_name desc', [[a.id, b.id]])).rows
-    expect(rows.map((r) => [r.page_count, r.bank_hint])).toEqual([[8, 'bofa'], [6, 'bofa']])
-    expect(rows[0].status_reason).toMatch(/Read 8 pages of a Bank of America checking statement/)
+    expect(results.map((r) => r.status)).toEqual(['done', 'done'])
+    const rows = (await pool.query('select id, status, page_count, bank_hint, txn_count, complete, status_reason, opening_cents, closing_cents, period_start::text from public.statements where id = any($1) order by file_name desc', [[a.id, b.id]])).rows
+    expect(rows.map((r) => [r.page_count, r.bank_hint, r.txn_count, r.complete, r.period_start])).toEqual([[8, 'bofa', 75, true, '2026-01-01'], [6, 'bofa', 57, true, '2026-02-01']])
+    expect(rows[0].status_reason).toBe('All 75 transactions read and proven against the bank’s own totals.')
+    // what is stored adds up to the bank's own balances, to the cent
+    for (const r of rows) {
+      const sum = Number((await pool.query('select sum(amount_cents) s from public.transactions where statement_id = $1 and deleted_at is null', [r.id])).rows[0].s)
+      expect(Number(r.opening_cents) + sum).toBe(Number(r.closing_cents))
+    }
+    // both months land in the same account; nothing is marked as a duplicate
+    expect((await pool.query('select count(distinct account_id)::int n, count(duplicate_of)::int d from public.transactions')).rows[0]).toEqual({ n: 1, d: 0 })
+    // most rows get a category straight away
+    const cats = (await pool.query(`select count(*) filter (where category_id is not null)::int c, count(*)::int n from public.transactions`)).rows[0]
+    expect(cats.n).toBe(132)
+    expect(cats.c).toBeGreaterThan(66)
     const pages = (await pool.query('select count(*)::int n from public.statement_pages where statement_id = $1', [a.id])).rows[0].n
     expect(pages).toBe(8)
     const jobs = (await pool.query('select state from public.parse_jobs where id = any($1)', [[a.job, b.job]])).rows
     expect(jobs.every((j) => j.state === 'done')).toBe(true)
     const log = (await pool.query(`select action, actor_label from public.activity_log where object_id = $1 order by id`, [a.id])).rows
-    expect(log.map((l) => l.action)).toEqual(['statement.uploaded', 'statement.parsing', 'statement.needs_review'])
+    expect(log.map((l) => l.action)).toEqual(['statement.uploaded', 'statement.parsing', 'statement.done'])
     expect(log[2].actor_label).toBe('System')
+  })
+
+  it('the same statement uploaded under a different file is caught as duplicate rows and sent to review', async () => {
+    const real = new Uint8Array(readFileSync(join(fixtures, 'bofa-business-checking-2026-02.pdf')))
+    const copy = new Uint8Array([...real, 10]) // different bytes, same content
+    const s = await upload('feb-again.pdf', copy)
+    const [r] = await drain(db, files, { worker: 'test', firstJob: s.job, budgetMs: 60_000 })
+    expect(r.status).toBe('needs_review')
+    expect(r.reason).toMatch(/57 also appear on another statement/)
   })
 
   it('fails right away, with a reason, when the stored file was altered', async () => {

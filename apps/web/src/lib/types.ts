@@ -104,6 +104,77 @@ export interface Statement {
   uploaded_at: string | null
   created_at: string
   updated_at: string
+  // filled in once parsed
+  account_id?: string | null
+  period_start?: string | null
+  period_end?: string | null
+  opening_cents?: number | null
+  closing_cents?: number | null
+  checks?: CheckResult[]
+  leftovers?: { page: number; text: string }[]
+  complete?: boolean
+  txn_count?: number
+  reviewed_by?: string | null
+  reviewed_at?: string | null
+  review_note?: string | null
+}
+
+export interface CheckResult { id: string; label: string; ok: boolean; skipped?: boolean; detail: string; suspects: number[] }
+
+export type TxnType = 'debit' | 'credit' | 'fee' | 'transfer' | 'interest'
+export type CategoryKind = 'income' | 'expense' | 'transfer' | 'personal'
+export type CategorySource = 'none' | 'default' | 'mcc' | 'rule' | 'user'
+
+export interface Transaction {
+  id: string
+  household_id: string
+  statement_id: string
+  account_id: string | null
+  seq: number
+  txn_date: string
+  posted_date: string | null
+  amount_cents: number
+  type: TxnType
+  description_raw: string
+  description: string
+  merchant: string | null
+  mcc: string | null
+  check_number: string | null
+  section: string | null
+  grp: string | null
+  source_page: number | null
+  line_ids: string[]
+  confidence: number
+  category_id: string | null
+  category_source: CategorySource
+  notes: string | null
+  duplicate_of: string | null
+  manual: boolean
+  original: { txn_date?: string; amount_cents?: number; type?: TxnType; description?: string } | null
+  edited_at: string | null
+  deleted_at: string | null
+}
+
+export interface Category { id: string; household_id: string | null; key: string | null; name: string; kind: CategoryKind; schedule_c_line: string | null; sort: number; archived: boolean }
+
+export const KIND_LABEL: Record<CategoryKind, string> = { income: 'Income', expense: 'Business expenses (Schedule C)', transfer: 'Transfers', personal: 'Personal' }
+
+export const money = (cents: number | null | undefined, opts: { sign?: boolean } = {}) => {
+  if (cents === null || cents === undefined) return '—'
+  const s = (Math.abs(cents) / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' })
+  return cents < 0 ? `−${s}` : opts.sign && cents > 0 ? `+${s}` : s
+}
+
+/** "12.34", "-1,234.56", "$5", "(7.00)" → cents; null if not a number. */
+export function parseMoney(input: string): number | null {
+  let s = input.trim().replace(/[$,\s]/g, '').replace(/^−/, '-')
+  let neg = false
+  if (/^\(.*\)$/.test(s)) { neg = true; s = s.slice(1, -1) }
+  if (s.startsWith('-')) { neg = !neg; s = s.slice(1) }
+  if (!/^\d+(\.\d{1,2})?$/.test(s)) return null
+  const [w, f = ''] = s.split('.')
+  const c = Number(w) * 100 + Number(f.padEnd(2, '0'))
+  return neg ? -c : c
 }
 
 export interface Folder { id: string; household_id: string; parent_id: string | null; name: string }

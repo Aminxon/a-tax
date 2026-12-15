@@ -1,4 +1,4 @@
-import type { ExtractedPage } from './extract'
+import type { ExtractedPage } from './lines'
 import type { BankId, StatementType } from './detect'
 
 export type TxnType = 'debit' | 'credit' | 'fee' | 'transfer' | 'interest'

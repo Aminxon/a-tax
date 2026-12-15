@@ -1,4 +1,4 @@
-import { lineText, toLines, type ExtractedPage, type TextItem } from '../extract'
+import { lineText, toLines, type ExtractedPage, type TextItem } from '../lines'
 import { detectStatement } from '../detect'
 import { AMOUNT_AT_END, longDate, shortDate, toCents } from '../money'
 import type { BankParser, ParsedStatement, ParsedTxn, PrintedFigures, TxnType } from '../types'

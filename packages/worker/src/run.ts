@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import type pg from 'pg'
 import { extractPdf, ExtractError } from '@a-tax/parser/extract'
-import { detectStatement, BANKS } from '@a-tax/parser'
+import { detectStatement, BANKS, parseStatement, normalize } from '@a-tax/parser'
 
 export interface FileStore { download(path: string): Promise<Uint8Array> }
 
@@ -32,7 +32,8 @@ export async function claim(db: pg.ClientBase, worker: string, jobId?: string): 
 /**
  * Processes one claimed job: downloads the PDF, checks it is the exact file that was
  * uploaded, extracts positioned text from every page (account numbers masked), and
- * stores it. Transaction parsing plugs in here in Phase 3.
+ * stores it, then parses every transaction and proves the result against the
+ * bank's own printed figures before saving it.
  */
 export async function processJob(db: pg.ClientBase, files: FileStore, job: Job): Promise<JobResult> {
   const st = await asService(db, async () => {
@@ -54,13 +55,18 @@ export async function processJob(db: pg.ClientBase, files: FileStore, job: Job):
     const scanned = doc.pages.filter((p) => !p.hasText).map((p) => p.pageNo)
     const det = detectStatement(doc.pages.slice(0, 2).map((p) => p.text).join('\n'))
 
-    const reasons: string[] = []
-    reasons.push(`Read ${doc.pageCount} page${doc.pageCount === 1 ? '' : 's'}${det.bankName ? ` of a ${det.bankName} ${det.type === 'unknown' ? '' : det.type.replace('_', ' ') + ' '}statement` : ''}.`)
-    if (scanned.length) reasons.push(`Page${scanned.length > 1 ? 's' : ''} ${scanned.join(', ')} ${scanned.length > 1 ? 'are' : 'is'} scanned images and will be read with OCR.`)
-    if (!det.bank) reasons.push(`The bank wasn’t recognized. Supported: ${Object.values(BANKS).map((b) => b.name).join(', ')}.`)
-    reasons.push('Transaction parsing arrives in the next release; this statement will be processed then.')
+    const parsed = scanned.length ? null : parseStatement(doc.pages)
 
-    await asService(db, async () => {
+    // Nothing we can prove: keep the pages and say exactly why it needs a person.
+    const reasons: string[] = []
+    if (!parsed) {
+      reasons.push(`Read ${doc.pageCount} page${doc.pageCount === 1 ? '' : 's'}${det.bankName ? ` of a ${det.bankName} ${det.type === 'unknown' ? '' : det.type.replace('_', ' ') + ' '}statement` : ''}.`)
+      if (scanned.length) reasons.push(`Page${scanned.length > 1 ? 's' : ''} ${scanned.join(', ')} ${scanned.length > 1 ? 'are' : 'is'} scanned images. Reading scanned statements arrives in a later release.`)
+      else if (!det.bank) reasons.push(`The bank wasn’t recognized. Supported: ${Object.values(BANKS).map((b) => b.name).join(', ')}.`)
+      else reasons.push(`Automatic reading for this ${det.bankName} layout arrives in a later release. No transactions were saved yet.`)
+    }
+
+    const outcome = await asService(db, async () => {
       await db.query('delete from public.statement_pages where statement_id = $1', [st.id])
       for (const p of doc.pages) {
         await db.query(
@@ -68,14 +74,27 @@ export async function processJob(db: pg.ClientBase, files: FileStore, job: Job):
           [st.id, p.pageNo, p.width, p.height, p.hasText, p.text, JSON.stringify(p.items)],
         )
       }
-      await db.query(
-        `update public.statements set page_count = $2, bank_hint = coalesce($3, bank_hint), last4_hint = coalesce($4, last4_hint),
-                status = 'needs_review', status_reason = $5, parsed_at = now() where id = $1`,
-        [st.id, doc.pageCount, det.bank, det.last4, reasons.join(' ')],
-      )
+      await db.query(`update public.statements set page_count = $2, bank_hint = coalesce($3, bank_hint), last4_hint = coalesce($4, last4_hint) where id = $1`,
+        [st.id, doc.pageCount, det.bank, det.last4])
+      let result: { status: 'needs_review' | 'done'; reason: string }
+      if (parsed) {
+        const s = parsed.statement
+        const payload = {
+          bank: s.bank, accountType: s.accountType, last4: s.last4 ?? det.last4, periodStart: s.periodStart, periodEnd: s.periodEnd,
+          printed: s.printed, leftovers: s.leftovers, parser: s.parser, complete: parsed.complete, checks: parsed.checks,
+          transactions: s.transactions.map((t) => ({ ...t, ...normalize(t) })),
+        }
+        const r = (await db.query('select * from public.save_parse_result($1, $2)', [st.id, JSON.stringify(payload)])).rows[0]
+        const reason = (await db.query('select status_reason from public.statements where id = $1', [st.id])).rows[0].status_reason as string
+        result = { status: r.o_status, reason }
+      } else {
+        await db.query(`update public.statements set status = 'needs_review', status_reason = $2, parsed_at = now() where id = $1`, [st.id, reasons.join(' ')])
+        result = { status: 'needs_review', reason: reasons.join(' ') }
+      }
       await db.query('select public.finish_parse_job($1, true)', [job.id])
+      return result
     })
-    return { jobId: job.id, statementId: st.id, status: 'needs_review', reason: reasons.join(' ') }
+    return { jobId: job.id, statementId: st.id, status: outcome.status, reason: outcome.reason }
   } catch (e) {
     const permanent = e instanceof ExtractError && e.permanent
     const message = e instanceof ExtractError ? e.message : `Processing error: ${(e as Error).message}`

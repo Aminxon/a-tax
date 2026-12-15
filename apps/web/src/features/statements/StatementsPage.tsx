@@ -89,13 +89,16 @@ function StatementRow({ s, member, folder, canRetry, onRetry }: { s: Statement; 
     <li className="px-4 py-3">
       <div className="flex flex-wrap items-center gap-3">
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium">{s.file_name}</p>
+          {['needs_review', 'done', 'failed'].includes(s.status)
+            ? <Link to={`/statements/${s.id}`} className="block truncate text-sm font-medium hover:underline">{s.file_name}</Link>
+            : <p className="truncate text-sm font-medium">{s.file_name}</p>}
           <p className="truncate text-xs text-muted-foreground">
             {member}{folder ? ` · ${folder}` : ''}{bank ? ` · ${bank}` : ''}{s.last4_hint ? ` ••${s.last4_hint}` : ''}{s.page_count ? ` · ${s.page_count} pages` : ''} · {timeAgo(s.created_at)}
           </p>
         </div>
         <Badge variant={statusVariant(s.status)}>{STATUS_LABEL[s.status]}</Badge>
         {s.status !== 'uploading' && <Button variant="ghost" size="sm" onClick={() => openStatementPdf(s.storage_path).catch((e) => toast.error(readableError(e)))}><ExternalLink /> PDF</Button>}
+        {(s.status === 'needs_review' || s.status === 'done') && <Button asChild variant={s.status === 'needs_review' ? 'outline' : 'ghost'} size="sm"><Link to={`/statements/${s.id}`}>{s.status === 'needs_review' ? 'Review' : `${s.txn_count ?? ''} rows`}</Link></Button>}
         {canRetry && <Button variant="ghost" size="sm" onClick={onRetry}><RotateCw /> Retry</Button>}
       </div>
       {s.status !== 'failed' && s.status !== 'uploading' && (

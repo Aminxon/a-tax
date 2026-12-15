@@ -1,4 +1,4 @@
-import type { ExtractedPage } from './extract'
+import type { ExtractedPage } from './lines'
 import { detectStatement } from './detect'
 import { PARSERS } from './banks'
 import { reconcile } from './reconcile'
