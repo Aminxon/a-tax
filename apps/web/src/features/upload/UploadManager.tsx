@@ -4,7 +4,7 @@ import { supabase } from '@/lib/supabase'
 import { readableError } from '@/lib/errors'
 import { pool, precheck, sha256 } from '@/lib/upload/checks'
 import { detectInBrowser } from '@/lib/upload/detect'
-import { tusUpload } from '@/lib/upload/tus'
+import { uploadStatement } from '@/lib/upload/tus'
 import { startWorker } from '@/lib/statements'
 import type { Picked } from '@/lib/upload/collect'
 import type { Detection } from '@a-tax/parser'
@@ -97,7 +97,7 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
           reason: `Already uploaded${r.duplicate_name && r.duplicate_name !== row.name ? ` as ${r.duplicate_name}` : ''}` })
       }
       setRow(id, { status: 'uploading', statementId: r.statement_id })
-      await tusUpload(row.file, r.storage_path!, (progress) => setRow(id, { progress }), ctrl.signal)
+      await uploadStatement(row.file, r.storage_path!, (progress) => setRow(id, { progress }), ctrl.signal)
       setRow(id, { status: 'finishing', progress: 100 })
       const fin = await supabase.rpc('finish_upload', { p_statement: r.statement_id })
       if (fin.error) throw fin.error

@@ -55,3 +55,23 @@ export function tusUpload(file: File, objectName: string, onProgress: (pct: numb
     upload.start()
   })
 }
+
+/**
+ * Uploads a statement. Files up to 6 MB (nearly every bank statement) go in one request through
+ * the official Supabase client, which handles every key type; larger files use resumable upload.
+ */
+export async function uploadStatement(file: File, objectName: string, onProgress: (pct: number) => void, signal: AbortSignal): Promise<void> {
+  if (file.size > 6 * 1024 * 1024) return tusUpload(file, objectName, onProgress, signal)
+  if (signal.aborted) throw new DOMException('Cancelled', 'AbortError')
+  onProgress(5)
+  const { error } = await supabase.storage.from('statements').upload(objectName, file, { contentType: 'application/pdf', upsert: false, cacheControl: '3600' })
+  if (signal.aborted) throw new DOMException('Cancelled', 'AbortError')
+  if (error) {
+    const msg = error.message ?? ''
+    if (/already exists|duplicate/i.test(msg)) { onProgress(100); return } // finished on an earlier try
+    if (/row-level security/i.test(msg)) throw new Error('Storage refused the file (no permission for this upload). Refresh the page and retry; if it keeps happening, sign out and back in.')
+    if (/payload too large|maximum allowed size/i.test(msg)) throw new Error('The file is too large for storage (50 MB limit).')
+    throw new Error(`Storage rejected the upload: ${msg}`)
+  }
+  onProgress(100)
+}
