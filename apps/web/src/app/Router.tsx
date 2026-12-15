@@ -16,6 +16,8 @@ import { Onboarding } from '@/features/onboarding/Onboarding'
 import { AcceptInvite } from '@/features/invite/AcceptInvite'
 import { Dashboard } from '@/features/dashboard/Dashboard'
 import { MembersPage } from '@/features/members/MembersPage'
+import { UploadPage } from '@/features/upload/UploadPage'
+import { StatementsPage } from '@/features/statements/StatementsPage'
 import { HouseholdSettings, NewHousehold, ProfileSettings, SecuritySettings } from '@/features/settings/Settings'
 
 function FullPage({ children }: { children?: React.ReactNode }) {
@@ -65,6 +67,8 @@ export function Router() {
           <Route path="/onboarding" element={<Onboarding />} />
           <Route element={<RequireReady />}>
             <Route index element={<Dashboard />} />
+            <Route path="/upload" element={<UploadPage />} />
+            <Route path="/statements" element={<StatementsPage />} />
             <Route path="/members" element={<MembersPage />} />
             <Route path="/settings" element={<ProfileSettings />} />
             <Route path="/settings/security" element={<SecuritySettings />} />

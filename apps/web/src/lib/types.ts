@@ -83,3 +83,36 @@ export function inviteStatus(i: Invite): 'open' | 'accepted' | 'revoked' | 'expi
   if (new Date(i.expires_at) < new Date()) return 'expired'
   return 'open'
 }
+
+export type StatementStatus = 'uploading' | 'uploaded' | 'parsing' | 'needs_review' | 'done' | 'failed'
+
+export interface Statement {
+  id: string
+  household_id: string
+  owner_member_id: string
+  uploaded_by: string
+  folder_id: string | null
+  file_name: string
+  file_size: number
+  file_sha256: string
+  storage_path: string
+  page_count: number | null
+  bank_hint: string | null
+  last4_hint: string | null
+  status: StatementStatus
+  status_reason: string | null
+  uploaded_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface Folder { id: string; household_id: string; parent_id: string | null; name: string }
+
+export const STATUS_LABEL: Record<StatementStatus, string> = {
+  uploading: 'Uploading',
+  uploaded: 'Uploaded',
+  parsing: 'Parsing',
+  needs_review: 'Needs review',
+  done: 'Done',
+  failed: 'Failed',
+}

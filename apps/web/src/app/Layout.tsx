@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { LayoutDashboard, Users, Settings, PanelRight, Moon, Sun, Monitor, LogOut, ChevronsUpDown, Plus, Check, Menu } from 'lucide-react'
+import { LayoutDashboard, Users, Settings, Upload, FileText, PanelRight, Moon, Sun, Monitor, LogOut, ChevronsUpDown, Plus, Check, Menu } from 'lucide-react'
 import { useAuth } from './auth'
 import { useHousehold } from './household'
 import { useTheme } from './theme'
@@ -13,9 +13,12 @@ import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ActivityFeed } from '@/features/activity/ActivityPanel'
 import { Logo } from '@/features/auth/AuthLayout'
+import { UploadProvider, useUploads } from '@/features/upload/UploadManager'
 
 const NAV = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
+  { to: '/upload', label: 'Upload', icon: Upload },
+  { to: '/statements', label: 'Statements', icon: FileText },
   { to: '/members', label: 'Members', icon: Users },
   { to: '/settings', label: 'Settings', icon: Settings },
 ]
@@ -66,12 +69,17 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         {NAV.map(({ to, label, icon: Icon, end }) => (
           <NavLink key={to} to={to} end={end} onClick={onNavigate}
             className={({ isActive }) => cn('flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground', isActive && 'bg-accent font-medium text-foreground')}>
-            <Icon className="size-4" />{label}
+            <Icon className="size-4" />{label}{to === '/upload' && <UploadBadge />}
           </NavLink>
         ))}
       </nav>
     </div>
   )
+}
+
+function UploadBadge() {
+  const { active } = useUploads()
+  return active ? <span className="ml-auto rounded-full bg-foreground px-1.5 text-[10px] font-medium text-background">{active}</span> : null
 }
 
 function UserMenu() {
@@ -107,6 +115,7 @@ export function AppLayout() {
   useEffect(() => { localStorage.setItem('atax-activity', panelOpen ? 'open' : 'closed') }, [panelOpen])
 
   return (
+    <UploadProvider>
     <div className="flex h-svh overflow-hidden">
       <aside className="hidden w-60 shrink-0 border-r lg:block"><Sidebar /></aside>
       <div className="flex min-w-0 flex-1 flex-col">
@@ -129,6 +138,7 @@ export function AppLayout() {
         </>
       )}
     </div>
+    </UploadProvider>
   )
 }
 

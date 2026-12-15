@@ -33,9 +33,9 @@ netlify env:set VITE_APP_URL "https://YOUR-SITE.netlify.app"
 netlify deploy --build --prod
 ```
 
-### Option B: Drag and drop (quickest; no invite emails)
+### Option B: Drag and drop (quickest; no background processing)
 
-Netlify Drop only hosts static files, so the email function doesn't run. Invites still work: the app shows a link you copy and send yourself.
+Netlify Drop only hosts static files, so no functions run: no invite emails (the app shows a link to copy instead) and, from Phase 2 on, **no processing of uploaded statements**. Uploads still land safely in storage and wait in the queue; they're processed as soon as the site is deployed with Option A or C.
 
 1. Build once with your values: `VITE_SUPABASE_URL=… VITE_SUPABASE_ANON_KEY=… pnpm install && pnpm build`
 2. Drag `apps/web/dist` onto <https://app.netlify.com/drop>.
@@ -53,9 +53,14 @@ Push this folder to a GitHub repository and import it in Netlify. `netlify.toml`
 | `VITE_APP_URL` | Links in invites | No |
 | `RESEND_API_KEY` | `send-invite` function | **Yes**, Netlify only |
 | `EMAIL_FROM` | `send-invite` function, e.g. `A Tax <invites@yourdomain.com>` | No |
-| `SUPABASE_SERVICE_ROLE_KEY` | Not used in Phase 1. Background parsing (Phase 2+) | **Yes**, Netlify only, never `VITE_` |
+| `SUPABASE_SERVICE_ROLE_KEY` | Background worker, to read uploaded PDFs. Supabase → Project Settings → API Keys → **secret / service_role** | **Yes**, Netlify only, never `VITE_` |
+| `SUPABASE_DB_URL` | Background worker and sweeper. Supabase → **Connect** → Transaction pooler URI (port 6543), with your database password filled in | **Yes**, Netlify only |
 
 Anything starting with `VITE_` ends up in the browser. Never put a secret in a `VITE_` variable.
+
+## Updating the database after a new release
+
+Run the newest `supabase/setup.sql` in the SQL Editor again. It's written to be safe to re-run: it only adds what's missing and replaces functions and policies with their new versions. Your data is untouched.
 
 ## 4. Custom domain
 

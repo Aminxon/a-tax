@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { Check } from 'lucide-react'
@@ -43,8 +43,11 @@ export function Onboarding() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, memberships.length])
 
+  const finished = useRef(false)
   async function finish() {
-    await update.mutateAsync({ onboarded_at: new Date().toISOString() })
+    if (finished.current) return
+    finished.current = true
+    if (!profile.data?.onboarded_at) await update.mutateAsync({ onboarded_at: new Date().toISOString() })
     navigate('/', { replace: true })
   }
 

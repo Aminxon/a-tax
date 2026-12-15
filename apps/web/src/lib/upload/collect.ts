@@ -1,0 +1,70 @@
+import { unzip } from 'fflate'
+
+export const MAX_FILE_BYTES = 50 * 1024 * 1024
+export const MAX_ZIP_BYTES = 500 * 1024 * 1024
+
+export interface Picked { file: File; path: string }
+export interface Skipped { name: string; reason: string }
+
+const isZip = (f: File) => /\.zip$/i.test(f.name) || f.type === 'application/zip' || f.type === 'application/x-zip-compressed'
+const isPdfName = (n: string) => /\.pdf$/i.test(n)
+const junk = (p: string) => /(^|\/)(__MACOSX|\.DS_Store|Thumbs\.db)(\/|$)/.test(p) || /(^|\/)\._/.test(p)
+
+/** Unpacks PDFs from a ZIP in the browser. Nothing is sent anywhere. */
+export async function unzipPdfs(zip: File): Promise<{ picked: Picked[]; skipped: Skipped[] }> {
+  if (zip.size > MAX_ZIP_BYTES) return { picked: [], skipped: [{ name: zip.name, reason: 'ZIP is larger than 500 MB. Split it into smaller ZIPs.' }] }
+  const buf = new Uint8Array(await zip.arrayBuffer())
+  const entries = await new Promise<Record<string, Uint8Array>>((resolve, reject) =>
+    unzip(buf, { filter: (f) => !junk(f.name) && (isPdfName(f.name) || isZipName(f.name)) && f.originalSize <= MAX_FILE_BYTES * 10 }, (err, data) => (err ? reject(err) : resolve(data))),
+  ).catch((e: Error) => { throw new Error(`Couldn’t open ${zip.name}: ${/encrypt/i.test(e.message) ? 'it is password-protected' : 'the ZIP looks damaged'}`) })
+  const picked: Picked[] = [], skipped: Skipped[] = []
+  for (const [path, bytes] of Object.entries(entries)) {
+    if (path.endsWith('/')) continue
+    const name = path.split('/').pop()!
+    const file = new File([bytes.slice().buffer as ArrayBuffer], name, { type: isPdfName(name) ? 'application/pdf' : 'application/zip' })
+    if (isZipName(name)) {
+      const inner = await unzipPdfs(file)
+      picked.push(...inner.picked.map((p) => ({ ...p, path: `${zip.name}/${path}/${p.path.split('/').slice(1).join('/')}` })))
+      skipped.push(...inner.skipped)
+    } else picked.push({ file, path: `${zip.name}/${path}` })
+  }
+  return { picked, skipped }
+}
+const isZipName = (n: string) => /\.zip$/i.test(n)
+
+async function readEntry(entry: FileSystemEntry, prefix: string, out: Picked[]): Promise<void> {
+  if (entry.isFile) {
+    const file = await new Promise<File>((res, rej) => (entry as FileSystemFileEntry).file(res, rej))
+    out.push({ file, path: prefix + file.name })
+  } else if (entry.isDirectory) {
+    const reader = (entry as FileSystemDirectoryEntry).createReader()
+    // readEntries returns at most 100 entries per call, so keep reading until it's empty
+    for (;;) {
+      const batch = await new Promise<FileSystemEntry[]>((res, rej) => reader.readEntries(res, rej))
+      if (!batch.length) break
+      for (const e of batch) await readEntry(e, `${prefix}${entry.name}/`, out)
+    }
+  }
+}
+
+/** Expands a drop or a file picker selection: folders are walked, ZIPs unpacked, non-PDFs reported. */
+export async function collect(source: DataTransfer | FileList | File[]): Promise<{ picked: Picked[]; skipped: Skipped[] }> {
+  const raw: Picked[] = []
+  if (typeof DataTransfer !== 'undefined' && source instanceof DataTransfer) {
+    const entries = [...source.items].map((i) => i.webkitGetAsEntry?.()).filter(Boolean) as FileSystemEntry[]
+    if (entries.length) for (const e of entries) await readEntry(e, '', raw)
+    else for (const f of [...source.files]) raw.push({ file: f, path: f.name })
+  } else {
+    for (const f of Array.from(source as FileList | File[])) raw.push({ file: f, path: (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name })
+  }
+  const picked: Picked[] = [], skipped: Skipped[] = []
+  for (const p of raw) {
+    if (junk(p.path)) continue
+    if (isZip(p.file)) {
+      try { const z = await unzipPdfs(p.file); picked.push(...z.picked); skipped.push(...z.skipped) }
+      catch (e) { skipped.push({ name: p.path, reason: (e as Error).message }) }
+    } else if (isPdfName(p.file.name) || p.file.type === 'application/pdf') picked.push(p)
+    else skipped.push({ name: p.path, reason: 'Not a PDF' })
+  }
+  return { picked, skipped }
+}

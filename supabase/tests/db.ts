@@ -64,3 +64,21 @@ export async function asCommit<T>(pool: pg.Pool, user: TestUser | null, fn: (c: 
     c.release()
   }
 }
+
+/** Runs fn as the service role (the background worker), committing the result. */
+export async function asService<T>(pool: pg.Pool, fn: (c: pg.PoolClient) => Promise<T>): Promise<T> {
+  const c = await pool.connect()
+  try {
+    await c.query('begin')
+    await c.query(`select set_config('request.jwt.claims', '{"role":"service_role"}', true)`)
+    await c.query('set local role service_role')
+    const out = await fn(c)
+    await c.query('commit')
+    return out
+  } catch (e) {
+    await c.query('rollback').catch(() => {})
+    throw e
+  } finally {
+    c.release()
+  }
+}

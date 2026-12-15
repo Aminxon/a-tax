@@ -18,6 +18,14 @@ Choices made where the brief left room, newest last. Each one can be revisited.
 | 12 | 2026-12-15 | Admins can invite admins but can't change or remove another admin; only the owner can | Prevents admins removing each other. |
 | 13 | 2026-12-15 | Dark/light theme follows the system by default with a manual override | |
 | 14 | 2026-12-15 | Without email configured, invites show a copyable link instead of failing | "Never fail silently": the person always gets a working path. |
+| 15 | 2026-12-15 | Uploads use the person's own session plus Storage RLS, not a signed-token function | Storage only accepts a file at the exact path `begin_upload()` reserved for that person, so the guarantee is the same, with one less server hop. It also keeps uploads working on a static-only deploy. |
+| 16 | 2026-12-15 | Upload limits: 50 MB per PDF, 500 MB per ZIP, 1,000 files per person per hour, 4 uploads in parallel, 6 MB resumable chunks | Bank statements are rarely over 5 MB; the hourly cap stops runaway scripts without getting in the way of a 50+ file batch. |
+| 17 | 2026-12-15 | The background worker connects to Postgres directly (Supabase transaction pooler) and switches to the service role | Lets the same worker code be tested against a real Postgres, and keeps all queue rules in SQL. |
+| 18 | 2026-12-15 | Until bank parsers ship (Phase 3), processed statements stop at **Needs Review** with an explicit reason | No status claims more than was done. |
+| 19 | 2026-12-15 | Numbers right after `#` (store and receipt numbers like `#000820319`) are not masked | They identify the store, not the customer, and masking them would change merchant descriptions. |
+| 20 | 2026-12-15 | A file is identified by its SHA-256; the same file can't be stored twice in one household, even under another name | Overlapping downloads are common; this is the first of two duplicate guards (the second is per-transaction, Phase 3). |
+| 21 | 2026-12-15 | Folders exist from Phase 2 so uploads can be filed; folder permissions, trash and copy arrive in Phase 4 | Members can create folders; viewers can't see folders until grants exist. |
+| 22 | 2026-12-15 | A member can only upload statements as their own; owners and admins can upload for anyone | Matches "members track only their own spending". |
 
 ## Completeness checks (decision 4)
 
