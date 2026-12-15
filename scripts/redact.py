@@ -1,5 +1,5 @@
 # Redacts personal details from a statement PDF for use as a test fixture.
-# Usage: python3 -I scripts/redact.py in.pdf out.pdf   (needs: pip install pymupdf)
+# Usage: python3 -I scripts/redact.py in.pdf out.pdf [bank name]   (needs: pip install pymupdf)
 # Edit PHRASES for each new statement; always check the output with pdftotext.
 import sys, re, pymupdf
 src, dst = sys.argv[1], sys.argv[2]
@@ -19,5 +19,5 @@ for page in doc:
         if any(rx.match(w[4]) for rx in WORD_RX):
             page.add_redact_annot(pymupdf.Rect(w[:4]), fill=(0, 0, 0))
     page.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_NONE)
-doc.set_metadata({"author": "Bank of America", "producer": "redacted fixture", "title": "", "subject": "", "keywords": "", "creator": ""})
+doc.set_metadata({"author": sys.argv[3] if len(sys.argv) > 3 else "", "producer": "redacted fixture", "title": "", "subject": "", "keywords": "", "creator": ""})
 doc.save(dst, garbage=4, deflate=True, clean=True)

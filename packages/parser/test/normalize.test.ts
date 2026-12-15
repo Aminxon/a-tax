@@ -16,6 +16,11 @@ describe('normalize', () => {
     expect(n('Zelle payment to for " "; Conf# abc').merchant).toBeNull()
     expect(n('Online Banking payment to CRD 5010 Confirmation# ••••••4234').merchant).toBe('Credit card ••5010')
   })
+  it('reads plain card lines from other banks', () => {
+    expect(n('SHELL OIL 57444 LEVITTOWN PA').merchant).toBe('SHELL OIL')
+    expect(n('SPOTIFY USA 877-778-1161 NY').merchant).toBe('SPOTIFY USA')
+    expect(n('PURCHASE INTEREST CHARGE').merchant).toBeNull()
+  })
   it('strips Amazon order codes and store numbers', () => {
     expect(n('PURCHASE 0104 AMAZON MKTPL*IC6FT4DV3 Amzn.com/billWA').merchant).toBe('AMAZON MKTPL')
     expect(n('TJMAXX #0262 01/17 #000331221 MOBILE PURCHASE TJMAXX #0262 LANGHORNE PA').merchant).toBe('TJMAXX')

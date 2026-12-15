@@ -47,6 +47,10 @@ export function normalize(t: Pick<ParsedTxn, 'descriptionRaw'>): Normalized {
   else if ((m = s.match(/^\s*(.+?)\s+DES:\s*(\S+)/))) merchant = clean(m[1])
   else if ((m = s.match(/^\s*Zelle payment (?:to|from)\s+(.*)$/i))) merchant = clean(m[1].replace(/\bfor\s+"[^"]*";?.*$/, '').replace(/"[^"]*";?/g, '').replace(/^for\b/, '')) || null
   else if ((m = s.match(/^\s*(?:Online|Mobile) Banking payment to CRD\s+(\d{4})/i))) merchant = `Credit card ••${m[1]}`
+  // card lines elsewhere ("SHELL OIL 57444 LEVITTOWN PA"): a name, maybe a store number, city and state
+  if (!merchant && STATE.test(clean(s)) && !/\b(FEE|INTEREST|PAYMENT|TRANSFER)\b/i.test(s)) merchant = place(s)
+  if (merchant) merchant = merchant.replace(/\s*(?:\*|#)\s*[A-Z0-9]{6,}$/i, '').replace(/\s+#?\d{3,}$/, '').trim() || null
+
   const description = clean(s.replace(/\bDES:/g, ' · ').replace(/\s+·\s+$/, ''))
   return { description, merchant, mcc }
 }

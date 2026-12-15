@@ -195,7 +195,10 @@ from (values
   ('contains', 'Online Banking transfer', 'transfer', 400), ('contains', 'Acorns DES:Transfer', 'transfer', 400),
   ('contains', 'COMCAST', 'phone_internet', 420), ('contains', 'VERIZON', 'phone_internet', 420),
   ('contains', 'PECO ENERGY', 'utilities', 420), ('contains', 'PSE&G', 'utilities', 420),
-  ('contains', 'IRS DES:USATAXPYMT', 'taxes_licenses', 400)
+  ('contains', 'IRS DES:USATAXPYMT', 'taxes_licenses', 400),
+  ('contains', 'Payment Thank You', 'card_payment', 400), ('contains', 'AUTOMATIC PAYMENT - THANK', 'card_payment', 400),
+  ('contains', 'PURCHASE INTEREST CHARGE', 'interest_other', 400), ('contains', 'CASH ADVANCE INTEREST CHARGE', 'interest_other', 400),
+  ('contains', 'LATE FEE', 'bank_fees', 400), ('contains', 'ANNUAL MEMBERSHIP FEE', 'bank_fees', 400)
 ) as r(match, pattern, key, priority)
 join public.categories c on c.key = r.key and c.household_id is null
 on conflict do nothing;

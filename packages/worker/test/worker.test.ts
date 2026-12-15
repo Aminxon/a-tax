@@ -67,6 +67,17 @@ describe('background worker', () => {
     expect(r.reason).toMatch(/57 also appear on another statement/)
   })
 
+  it('reads a Chase credit card statement: proven, done, card payment and interest categorized', async () => {
+    const s = await upload('chase.pdf', new Uint8Array(readFileSync(join(fixtures, '../chase/chase-credit-card-2026-11.pdf'))))
+    const [r] = await drain(db, files, { worker: 'test', firstJob: s.job, budgetMs: 60_000 })
+    expect(r.reason).toBe('All 2 transactions read and proven against the bank’s own totals.')
+    expect(r.status).toBe('done')
+    const rows = (await pool.query(`select t.amount_cents::int a, c.key from public.transactions t left join public.categories c on c.id = t.category_id where statement_id = $1 order by seq`, [s.id])).rows
+    expect(rows).toEqual([{ a: 50000, key: 'card_payment' }, { a: -33527, key: 'interest_other' }])
+    const acct = (await pool.query('select a.kind, a.bank, a.last4 from public.accounts a join public.statements s on s.account_id = a.id where s.id = $1', [s.id])).rows[0]
+    expect(acct).toEqual({ kind: 'credit_card', bank: 'chase', last4: '6802' })
+  })
+
   it('reads a scanned statement with OCR: every row proven against the balances, and always sent to review', async () => {
     await pool.query('delete from public.transactions') // keep the duplicate check out of this test
     const s = await upload('feb-scanned.pdf', new Uint8Array(readFileSync(join(fixtures, 'bofa-business-checking-2026-02-scanned.pdf'))))

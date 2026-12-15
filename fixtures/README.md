@@ -10,3 +10,13 @@ customer reference IDs. Kept: dates, amounts, balances, merchant names and layou
 | `bofa/bofa-business-checking-2026-02.pdf` | Bank of America | Business checking | Feb 1 to 28, 2026 | 7 rows | 50 rows (47 + 3 fees) | open 4,485.57 · credits 12,335.14 · debits 11,905.11 · fees 30.00 · close 4,885.60 |
 
 Expected parse output for each file (`*.expected.json`) is added in Phase 3 and checked by hand against the PDF.
+
+## Chase
+
+| File | Period | Previous balance | Payments, credits | Purchases | Fees | Interest | New balance | Rows |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `chase/chase-credit-card-2026-11.pdf` | 10/20/26 to 11/19/26 | $14,180.78 | −$500.00 | $0.00 | $0.00 | +$335.27 | $14,016.05 | 2 |
+
+Credit card amounts are stored from the cardholder's side: purchases and interest negative, payments positive, balances negative.
+
+`bofa/bofa-business-checking-2026-02-scanned.pdf` is the February statement turned into page images, to test OCR.

@@ -7,7 +7,8 @@
 - **Activity for members/viewers** shows only their own actions and changes made to them. It widens to shared folders and items in Phase 4.
 - **The app bundle is 620 KB** (180 KB gzipped). Code splitting is part of Phase 6 performance work.
 - **Undo** covers profile edits, household renames and role changes made in the last 7 days. More object types follow as they're built.
-- **Only Bank of America is read automatically so far.** Chase and the other 8 banks follow; each needs a real (redacted) statement to prove it. Statements from other banks stop at Needs review with their pages stored.
+- **Banks read automatically so far: Bank of America (checking) and Chase (credit cards).** Chase checking and the other 8 banks follow; each needs a real (redacted) statement to prove it. Statements from other banks stop at Needs review with their pages stored.
+- **The Chase credit card parser has been proven on one real statement that had only a payment and interest.** Purchases, refunds and fees are covered by a layout test built from Chase's format; a real statement with purchases will confirm them.
 - **Re-processing a statement replaces hand-edited parsed rows** (rows added by hand stay). Retry is only offered for failed or flagged statements.
 - **Scanned statements take about 6 seconds a page** to read, and always go to review. A background run has 15 minutes, so one scanned statement can be up to about 100 pages.
 - **A file uploaded for the wrong person or folder** can't be moved from the UI yet (the database function exists; the screen comes with folders in Phase 4).

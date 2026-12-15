@@ -59,6 +59,8 @@ export async function processJob(db: pg.ClientBase, files: FileStore, job: Job):
       const read = await ocrPages(bytes, scanned)
       doc.pages = doc.pages.map((p) => read.find((r) => r.pageNo === p.pageNo) ?? p)
     }
+    // a page still without text after OCR is blank (e.g. the back of a printed page)
+    const ocrRead = doc.pages.filter((p) => p.ocrUsed && p.hasText).map((p) => p.pageNo)
     const unreadable = doc.pages.filter((p) => !p.hasText).map((p) => p.pageNo)
     const det = detectStatement(doc.pages.slice(0, 2).map((p) => p.text).join('\n'))
     const parsed = parseStatement(doc.pages)
@@ -67,8 +69,8 @@ export async function processJob(db: pg.ClientBase, files: FileStore, job: Job):
     const reasons: string[] = []
     if (!parsed) {
       reasons.push(`Read ${doc.pageCount} page${doc.pageCount === 1 ? '' : 's'}${det.bankName ? ` of a ${det.bankName} ${det.type === 'unknown' ? '' : det.type.replace('_', ' ') + ' '}statement` : ''}.`)
-      if (scanned.length) reasons.push(`Page${scanned.length > 1 ? 's' : ''} ${scanned.join(', ')} ${scanned.length > 1 ? 'were' : 'was'} scanned and read with OCR.`)
-      if (unreadable.length) reasons.push(`No text could be read on page${unreadable.length > 1 ? 's' : ''} ${unreadable.join(', ')}. If it isn’t blank, upload a clearer copy.`)
+      if (ocrRead.length) reasons.push(`Page${ocrRead.length > 1 ? 's' : ''} ${ocrRead.join(', ')} ${ocrRead.length > 1 ? 'were' : 'was'} scanned and read with OCR.`)
+      if (unreadable.length) reasons.push(`No text was found on page${unreadable.length > 1 ? 's' : ''} ${unreadable.join(', ')}. If ${unreadable.length > 1 ? 'they aren’t' : 'it isn’t'} blank, upload a clearer copy.`)
       if (!det.bank) reasons.push(`The bank wasn’t recognized. Supported: ${Object.values(BANKS).map((b) => b.name).join(', ')}.`)
       else reasons.push(`Automatic reading for this ${det.bankName} layout arrives in a later release. No transactions were saved yet.`)
     }
@@ -88,7 +90,7 @@ export async function processJob(db: pg.ClientBase, files: FileStore, job: Job):
         const s = parsed.statement
         const payload = {
           bank: s.bank, accountType: s.accountType, last4: s.last4 ?? det.last4, periodStart: s.periodStart, periodEnd: s.periodEnd,
-          printed: s.printed, leftovers: s.leftovers, parser: s.parser, complete: parsed.complete, checks: parsed.checks, ocr: scanned.length > 0,
+          printed: s.printed, leftovers: s.leftovers, parser: s.parser, complete: parsed.complete, checks: parsed.checks, ocr: ocrRead.length > 0,
           transactions: s.transactions.map((t) => ({ ...t, ...normalize(t) })),
         }
         const r = (await db.query('select * from public.save_parse_result($1, $2)', [st.id, JSON.stringify(payload)])).rows[0]
