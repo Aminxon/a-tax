@@ -102,7 +102,7 @@ export function MfaChallengePage() {
   return (
     <AuthLayout title="Two-step verification" subtitle="Enter the code from your authenticator app."
       footer={<button className="underline underline-offset-4" onClick={() => signOut()}>Sign out</button>}>
-      <MfaChallenge onDone={() => navigate(params.get('next') ?? '/', { replace: true })} />
+      <MfaChallenge onDone={() => navigate(safeNext(params.get('next')), { replace: true })} />
     </AuthLayout>
   )
 }
@@ -116,4 +116,10 @@ export function MfaRequiredPage() {
       <MfaEnroll onDone={() => navigate('/', { replace: true })} />
     </AuthLayout>
   )
+}
+
+/** Where to go after the code: a path in this app, never back to the code page or another site. */
+export function safeNext(next: string | null): string {
+  if (!next || !next.startsWith('/') || next.startsWith('//') || next.startsWith('/mfa')) return '/'
+  return next
 }

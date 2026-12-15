@@ -42,7 +42,8 @@ function RequireSession() {
   const next = encodeURIComponent(loc.pathname + loc.search)
   if (loading) return <FullPage />
   if (!session) return <Navigate to={`/sign-in?next=${next}`} replace />
-  if (aal.next === 'aal2' && aal.current === 'aal1') return <Navigate to={`/mfa?next=${next}`} replace />
+  // Needs the authenticator code first. The code page itself sits behind this guard, so it must not redirect to itself.
+  if (aal.next === 'aal2' && aal.current === 'aal1' && !loc.pathname.startsWith('/mfa')) return <Navigate to={`/mfa?next=${next}`} replace />
   return <HouseholdProvider><Outlet /></HouseholdProvider>
 }
 
