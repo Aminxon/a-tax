@@ -26,13 +26,12 @@ Choices made where the brief left room, newest last. Each one can be revisited.
 | 20 | 2026-12-15 | A file is identified by its SHA-256; the same file can't be stored twice in one household, even under another name | Overlapping downloads are common; this is the first of two duplicate guards (the second is per-transaction, Phase 3). |
 | 21 | 2026-12-15 | Folders exist from Phase 2 so uploads can be filed; folder permissions, trash and copy arrive in Phase 4 | Members can create folders; viewers can't see folders until grants exist. |
 | 22 | 2026-12-15 | A member can only upload statements as their own; owners and admins can upload for anyone | Matches "members track only their own spending". |
-
-23. **A statement is marked done automatically only when the bank's own figures prove every row.** That means opening + rows = closing, plus every other check the bank's layout allows (section totals, subtotals, item counts, daily balances, no unread lines). Anything less goes to Needs review with the failed checks named. Rows seen on another statement of the same account also send it to review.
-24. **Hand fixes keep the parser's original.** `update_transaction` stores the first-read date, amount, type and description in `original`, and every change is in the activity log. Re-processing a statement replaces parsed rows but keeps rows people added by hand.
-25. **Approval needs the rows to add up.** If they don't, only an owner or admin can approve, and they must write why. The note is kept on the statement.
-26. **Categories map to Schedule C lines.** Built-in rules use the card's merchant category code (MCC) and common wording; a person's choice always wins, and "Always for this merchant" saves a household rule that also updates earlier rows not set by hand.
-27. **Duplicates are marked, not deleted.** Same account, date, amount and words on a different statement. A person removes the copy or clears the mark.
-28. **The review screen draws the PDF itself (pdf.js on a canvas)** instead of embedding it, so the strict CSP stays and the exact lines a row came from can be highlighted.
+| 23 | 2026-12-15 | A statement is marked done automatically only when the bank's own figures prove every row | That means opening + rows = closing, plus every other check the bank's layout allows (section totals, subtotals, item counts, daily balances, no unread lines). Anything less goes to Needs review with the failed checks named. Rows seen on another statement of the same account also send it to review. |
+| 24 | 2026-12-15 | Hand fixes keep the parser's original | `update_transaction` stores the first-read date, amount, type and description in `original`, and every change is in the activity log. Re-processing a statement replaces parsed rows but keeps rows people added by hand. |
+| 25 | 2026-12-15 | Approval needs the rows to add up | If they don't, only an owner or admin can approve, and they must write why. The note is kept on the statement. |
+| 26 | 2026-12-15 | Categories map to Schedule C lines | Built-in rules use the card's merchant category code (MCC) and common wording; a person's choice always wins, and "Always for this merchant" saves a household rule that also updates earlier rows not set by hand. |
+| 27 | 2026-12-15 | Duplicates are marked, not deleted | Same account, date, amount and words on a different statement. A person removes the copy or clears the mark. |
+| 28 | 2026-12-15 | The review screen draws the PDF itself (pdf.js on a canvas) | instead of embedding it, so the strict CSP stays and the exact lines a row came from can be highlighted. |
 
 ## Completeness checks (decision 4)
 
