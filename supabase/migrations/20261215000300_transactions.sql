@@ -341,6 +341,7 @@ declare
   v_s public.statements; v_account uuid; v_t jsonb; v_seq int := 0; v_cat record;
   v_complete boolean := coalesce((p_result ->> 'complete')::boolean, false);
   v_ocr boolean := coalesce((p_result ->> 'ocr')::boolean, false);
+  v_generic boolean := coalesce(p_result ->> 'parser', '') like 'generic%';
   v_status public.statement_status; v_reason text; v_dups int; v_fp text; v_date date; v_amount bigint;
   v_desc text; v_failed text;
 begin
@@ -395,6 +396,10 @@ begin
   if v_seq = 0 then
     v_status := 'needs_review';
     v_reason := 'No transactions were found on this statement. Check the PDF and add rows by hand if it has any.';
+  elsif v_complete and v_dups = 0 and v_generic then
+    -- a layout no bank parser knows yet: the totals agree, but a person confirms the rows
+    v_status := 'needs_review';
+    v_reason := format('Read with the general reader, because this bank’s layout isn’t built in yet. All %s rows add up to the statement’s balances; compare them with the PDF before approving.', v_seq);
   elsif v_complete and v_dups = 0 and v_ocr then
     -- amounts are proven by the bank's totals, but names and descriptions came from OCR
     v_status := 'needs_review';
@@ -408,7 +413,8 @@ begin
   else
     v_status := 'needs_review';
     v_reason := format('%s%s transactions read, but not every check passed%s. Compare with the PDF before using these numbers.',
-                       case when v_ocr then 'This statement was scanned and read with OCR. ' else '' end,
+                       case when v_ocr then 'This statement was scanned and read with OCR. ' else '' end
+                         || case when v_generic then 'Read with the general reader (this bank’s layout isn’t built in yet). ' else '' end,
                        v_seq, case when v_failed is not null then ' (' || v_failed || ')' else '' end);
   end if;
 

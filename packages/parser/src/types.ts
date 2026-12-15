@@ -34,7 +34,7 @@ export interface PrintedFigures {
 }
 
 export interface ParsedStatement {
-  bank: BankId
+  bank: BankId | 'unknown'
   accountType: StatementType
   last4: string | null
   periodStart: string | null

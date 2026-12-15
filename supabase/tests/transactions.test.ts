@@ -85,6 +85,14 @@ describe('saving a parse', () => {
     expect(rows.every((x) => x.duplicate_of)).toBe(true)
   })
 
+  it('a statement read by the general reader always goes to review, even when it adds up', async () => {
+    const st = await upload(member, 5)
+    const r = await save(st, result({ parser: 'generic-v1', bank: 'unknown', last4: '5555' }))
+    expect(r.o_status).toBe('needs_review')
+    const s = (await pool.query('select status_reason from public.statements where id = $1', [st])).rows[0]
+    expect(s.status_reason).toMatch(/general reader/)
+  })
+
   it('only the worker can save; people cannot write rows directly', async () => {
     const st = await upload(member, 4)
     await expect(asCommit(pool, owner, (c) => c.query('select public.save_parse_result($1, $2)', [st, result()]))).rejects.toThrow(/permission denied/)

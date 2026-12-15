@@ -2,12 +2,13 @@ import type { ExtractedPage } from './lines'
 import { detectStatement } from './detect'
 import { PARSERS } from './banks'
 import { reconcile } from './reconcile'
+import { parseGeneric } from './generic'
 import type { ParseResult } from './types'
 
 /**
  * Runs the bank parser that fits the statement and proves the result against the bank's own
- * printed figures. Returns null when no parser recognises the layout (the caller then falls back
- * to the generic table reader or the LLM, and the statement always goes to review).
+ * printed figures. Falls back to the general reader; returns null when nothing that looks like a
+ * transaction is found.
  */
 export function parseStatement(pages: ExtractedPage[]): ParseResult | null {
   const det = detectStatement(pages.slice(0, 2).map((p) => p.text).join('\n'))
@@ -16,5 +17,7 @@ export function parseStatement(pages: ExtractedPage[]): ParseResult | null {
     const st = p.parse(pages)
     if (st && st.transactions.length) return reconcile(st)
   }
-  return null
+  // No bank parser knows this layout: the general reader (its result always goes to review)
+  const g = parseGeneric(pages)
+  return g ? reconcile(g) : null
 }
