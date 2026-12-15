@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { ShieldCheck, Trash2 } from 'lucide-react'
+import { Download, ShieldCheck, Trash2, UserX } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { readableError } from '@/lib/errors'
 import { useProfile, useUpdateProfile } from '@/lib/queries'
@@ -20,6 +20,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field } from '@/features/auth/AuthLayout'
 import { MfaChallenge, MfaEnroll } from '@/features/auth/Mfa'
 import { CURRENCIES } from '@/features/onboarding/Onboarding'
+import { exportHousehold, type ExportProgress } from '@/lib/exportAll'
+import { download } from '@/lib/reports'
 
 function Tabs() {
   const { canManage } = useRole()
@@ -72,6 +74,7 @@ export function SecuritySettings() {
   const { memberships } = useHousehold()
   const ownsAny = memberships.some((m) => m.role === 'owner')
   const [enrolling, setEnrolling] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   return (
@@ -102,6 +105,13 @@ export function SecuritySettings() {
           <Button type="submit" variant="outline" loading={busy}>Change</Button>
         </form>
       </Section>
+      <Section title="Delete account">
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-destructive/30 px-4 py-3">
+          <p className="flex-1 text-sm">Deletes your login. Households only you use are erased with their PDFs. Statements you added to other households stay there, with their owner.</p>
+          <Button variant="destructive" size="sm" onClick={() => setDeleting(true)}><UserX /> Delete my account</Button>
+        </div>
+      </Section>
+      <DeleteAccountDialog open={deleting} onOpenChange={setDeleting} />
       <Dialog open={enrolling} onOpenChange={setEnrolling}>
         <DialogContent>
           <DialogHeader><DialogTitle>Turn on two-step verification</DialogTitle></DialogHeader>
@@ -150,10 +160,11 @@ export function HouseholdSettings() {
       <Section title="Billing" description="A Tax is free while it’s being tested. No payment details are collected.">
         <Badge variant="secondary">Free test plan</Badge>
       </Section>
+      {isOwner && <ExportSection householdId={current!.household_id} name={current!.households.name} />}
       {isOwner && (
         <Section title="Danger zone">
           <div className="flex flex-wrap items-center gap-3 rounded-lg border border-destructive/30 px-4 py-3">
-            <p className="flex-1 text-sm">Delete this household for everyone. Members lose access right away.</p>
+            <p className="flex-1 text-sm">Delete this household for everyone. Members lose access right away, and everything is erased for good after 30 days.</p>
             <Button variant="destructive" size="sm" onClick={() => setDel(true)}><Trash2 /> Delete household</Button>
           </div>
         </Section>
@@ -208,5 +219,83 @@ export function NewHousehold() {
         <Button type="submit" className="justify-self-start" loading={busy}>Create</Button>
       </form>
     </>
+  )
+}
+
+function ExportSection({ householdId, name }: { householdId: string; name: string }) {
+  const [progress, setProgress] = useState<ExportProgress | null>(null)
+  return (
+    <Section title="Your data" description="Download everything this household has stored: every transaction, the activity log, and the original PDFs and receipts.">
+      <div className="flex flex-wrap items-center gap-3 rounded-lg border px-4 py-3">
+        <div className="min-w-48 flex-1 text-sm">
+          {progress ? <>
+            <p>{progress.step}{progress.total > 0 && ` (${progress.done} of ${progress.total})`}</p>
+            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress.total ? (progress.done / progress.total) * 100 : 0)}>
+              <div className="h-full rounded-full bg-foreground transition-[width]" style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%` }} />
+            </div>
+          </> : <p>One zip file. Large households can take a few minutes.</p>}
+        </div>
+        <Button variant="outline" size="sm" loading={!!progress} onClick={async () => {
+          setProgress({ step: 'Starting', done: 0, total: 0 })
+          try {
+            const blob = await exportHousehold(householdId, name, setProgress)
+            download(new Uint8Array(await blob.arrayBuffer()), `${name.replace(/[^\w -]+/g, '').trim() || 'household'} - A Tax export.zip`, 'application/zip')
+            toast.success('Export downloaded')
+          } catch (e) { toast.error(readableError(e)) }
+          setProgress(null)
+        }}><Download /> Download everything</Button>
+      </div>
+    </Section>
+  )
+}
+
+function DeleteAccountDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+  const { aal, hasVerifiedTotp, signOut } = useAuth()
+  const [blockers, setBlockers] = useState<{ name: string; other_people: number }[] | null>(null)
+  const [confirm, setConfirm] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    if (!open) { setConfirm(''); setError(null); return }
+    void supabase.rpc('account_deletion_blockers').then(({ data, error: e }) => { if (e) setError(readableError(e)); else setBlockers(data ?? []) })
+  }, [open])
+  const needsCode = hasVerifiedTotp && aal.current !== 'aal2'
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Delete your account?</DialogTitle>
+          <DialogDescription>This can’t be undone. Download anything you want to keep first.</DialogDescription>
+        </DialogHeader>
+        {blockers && blockers.length > 0 ? (
+          <Alert variant="error">
+            You still own {blockers.map((b) => `${b.name} (${b.other_people} other ${b.other_people === 1 ? 'person' : 'people'})`).join(', ')}.
+            Make someone else the owner on the Members page, or delete the household, then come back.
+          </Alert>
+        ) : needsCode ? <MfaChallenge onDone={() => {}} /> : (
+          <>
+            <Field label="Type DELETE to confirm" htmlFor="del-confirm"><Input id="del-confirm" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" /></Field>
+            {error && <Alert variant="error">{error}</Alert>}
+            <DialogFooter>
+              <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+              <Button variant="destructive" disabled={confirm !== 'DELETE' || !blockers} loading={busy} onClick={async () => {
+                setBusy(true); setError(null)
+                const { data } = await supabase.auth.getSession()
+                const res = await fetch('/api/delete-account', {
+                  method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${data.session?.access_token ?? ''}` },
+                  body: JSON.stringify({ confirm }),
+                }).catch(() => null)
+                setBusy(false)
+                const body = await res?.json().catch(() => ({})) as { error?: string } | undefined
+                if (!res?.ok) return setError(body?.error ?? 'Could not reach the server. Nothing was deleted.')
+                localStorage.removeItem('atax-household')
+                toast.success('Your account was deleted')
+                await signOut()
+              }}>Delete my account</Button>
+            </DialogFooter>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
   )
 }

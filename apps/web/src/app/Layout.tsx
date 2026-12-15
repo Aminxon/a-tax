@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
+import { Loader2 } from 'lucide-react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { LayoutDashboard, Table2, FolderTree, BarChart3, Users, Settings, Upload, FileText, PanelRight, Moon, Sun, Monitor, LogOut, ChevronsUpDown, Plus, Check, Menu } from 'lucide-react'
 import { useAuth } from './auth'
@@ -130,7 +131,7 @@ export function AppLayout() {
           <UserMenu />
         </header>
         <main className="flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-8"><Outlet /></div>
+          <div className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-8"><Suspense fallback={<div className="flex justify-center py-24"><Loader2 className="size-5 animate-spin text-muted-foreground" aria-label="Loading" /></div>}><Outlet /></Suspense></div>
         </main>
       </div>
       {desktop && panelOpen && <aside className="w-80 shrink-0 border-l xl:w-96" aria-label="Activity log"><ActivityFeed /></aside>}

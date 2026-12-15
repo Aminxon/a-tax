@@ -18,7 +18,7 @@
     "@napi-rs/canvas": "^1.2.1",
     "pdfjs-dist": "^6.5.438",
     "tesseract.js": "6.0.1",
-    "zod": "^3"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

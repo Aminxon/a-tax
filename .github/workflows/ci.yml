@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      # Database tests create throwaway databases here: the Supabase shim, then every migration.
+      TEST_DATABASE_URL: postgres://postgres@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Tools the export checks use (PDF text, real XLSX reader)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils python3-openpyxl
+      - run: pnpm install --frozen-lockfile
+
+      - name: setup.sql matches the migrations
+        run: pnpm db:bundle && git diff --exit-code supabase/setup.sql
+
+      - name: Type checks
+        run: |
+          pnpm -r typecheck
+          pnpm exec tsc --noEmit -p netlify
+
+      - name: Database, permissions and RLS tests
+        run: pnpm test:db
+
+      - name: Parser tests (every bank, every fixture statement)
+        run: pnpm --filter @a-tax/parser test
+
+      - name: Worker tests
+        run: pnpm --filter @a-tax/worker test
+
+      - name: Report and export tests
+        run: pnpm --filter @a-tax/reports test
+
+      - name: Web app tests
+        run: pnpm --filter @a-tax/web test
+
+      - name: Production build
+        run: pnpm build
+        env:
+          VITE_SUPABASE_URL: https://example.supabase.co
+          VITE_SUPABASE_ANON_KEY: ci-placeholder
+
+      - name: Dependency audit
+        run: pnpm audit --prod --audit-level high

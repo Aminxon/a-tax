@@ -1,4 +1,4 @@
-import * as tus from 'tus-js-client'
+import type { DetailedError } from 'tus-js-client'
 import { supabase } from '@/lib/supabase'
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string
@@ -10,6 +10,7 @@ const ANON = import.meta.env.VITE_SUPABASE_ANON_KEY as string
  */
 export function tusUpload(file: File, objectName: string, onProgress: (pct: number) => void, signal: AbortSignal): Promise<void> {
   return new Promise(async (resolve, reject) => {
+    const tus = await import('tus-js-client') // downloaded with the first upload
     const { data } = await supabase.auth.getSession()
     if (!data.session) return reject(new Error('Your session expired. Sign in again.'))
     const upload = new tus.Upload(file, {
@@ -26,8 +27,8 @@ export function tusUpload(file: File, objectName: string, onProgress: (pct: numb
         if (s.data.session) req.setHeader('authorization', `Bearer ${s.data.session.access_token}`)
       },
       onError: (err) => {
-        const status = (err as tus.DetailedError).originalResponse?.getStatus?.()
-        const body = (err as tus.DetailedError).originalResponse?.getBody?.() ?? ''
+        const status = (err as DetailedError).originalResponse?.getStatus?.()
+        const body = (err as DetailedError).originalResponse?.getBody?.() ?? ''
         if (status === 409 || /already exists/i.test(body)) return resolve() // finished on an earlier try
         if (status === 403) return reject(new Error('Storage refused the file. Your access may have changed; refresh and try again.'))
         if (status === 413) return reject(new Error('The file is too large for storage (50 MB limit).'))

@@ -1,4 +1,3 @@
-import { unzip } from 'fflate'
 
 export const MAX_FILE_BYTES = 50 * 1024 * 1024
 export const MAX_ZIP_BYTES = 500 * 1024 * 1024
@@ -12,6 +11,7 @@ const junk = (p: string) => /(^|\/)(__MACOSX|\.DS_Store|Thumbs\.db)(\/|$)/.test(
 
 /** Unpacks PDFs from a ZIP in the browser. Nothing is sent anywhere. */
 export async function unzipPdfs(zip: File): Promise<{ picked: Picked[]; skipped: Skipped[] }> {
+  const { unzip } = await import('fflate') // only downloaded when someone drops a zip
   if (zip.size > MAX_ZIP_BYTES) return { picked: [], skipped: [{ name: zip.name, reason: 'ZIP is larger than 500 MB. Split it into smaller ZIPs.' }] }
   const buf = new Uint8Array(await zip.arrayBuffer())
   const entries = await new Promise<Record<string, Uint8Array>>((resolve, reject) =>

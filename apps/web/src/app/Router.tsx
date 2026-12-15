@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { Loader2 } from 'lucide-react'
 import { useAuth } from './auth'
@@ -15,18 +16,23 @@ import { MfaChallengePage, MfaRequiredPage } from '@/features/auth/Mfa'
 import { Onboarding } from '@/features/onboarding/Onboarding'
 import { AcceptInvite } from '@/features/invite/AcceptInvite'
 import { Dashboard } from '@/features/dashboard/Dashboard'
-import { MembersPage } from '@/features/members/MembersPage'
-import { UploadPage } from '@/features/upload/UploadPage'
-import { StatementsPage } from '@/features/statements/StatementsPage'
-import { ReviewPage } from '@/features/review/ReviewPage'
-import { TransactionsPage } from '@/features/transactions/TransactionsPage'
-import { FoldersPage } from '@/features/folders/FoldersPage'
-import { ReportsPage } from '@/features/reports/ReportsPage'
-import { ReportBuilder } from '@/features/reports/ReportBuilder'
-import { SharedLinkPage } from '@/features/reports/SharedLinkPage'
-import { HouseholdSettings, NewHousehold, ProfileSettings, SecuritySettings } from '@/features/settings/Settings'
 
-function FullPage({ children }: { children?: React.ReactNode }) {
+// Each screen is downloaded the first time it's opened, so sign-in and the dashboard load fast.
+const MembersPage = lazy(() => import('@/features/members/MembersPage').then((m) => ({ default: m.MembersPage })))
+const UploadPage = lazy(() => import('@/features/upload/UploadPage').then((m) => ({ default: m.UploadPage })))
+const StatementsPage = lazy(() => import('@/features/statements/StatementsPage').then((m) => ({ default: m.StatementsPage })))
+const ReviewPage = lazy(() => import('@/features/review/ReviewPage').then((m) => ({ default: m.ReviewPage })))
+const TransactionsPage = lazy(() => import('@/features/transactions/TransactionsPage').then((m) => ({ default: m.TransactionsPage })))
+const FoldersPage = lazy(() => import('@/features/folders/FoldersPage').then((m) => ({ default: m.FoldersPage })))
+const ReportsPage = lazy(() => import('@/features/reports/ReportsPage').then((m) => ({ default: m.ReportsPage })))
+const ReportBuilder = lazy(() => import('@/features/reports/ReportBuilder').then((m) => ({ default: m.ReportBuilder })))
+const SharedLinkPage = lazy(() => import('@/features/reports/SharedLinkPage').then((m) => ({ default: m.SharedLinkPage })))
+const HouseholdSettings = lazy(() => import('@/features/settings/Settings').then((m) => ({ default: m.HouseholdSettings })))
+const NewHousehold = lazy(() => import('@/features/settings/Settings').then((m) => ({ default: m.NewHousehold })))
+const ProfileSettings = lazy(() => import('@/features/settings/Settings').then((m) => ({ default: m.ProfileSettings })))
+const SecuritySettings = lazy(() => import('@/features/settings/Settings').then((m) => ({ default: m.SecuritySettings })))
+
+export function FullPage({ children }: { children?: React.ReactNode }) {
   return <div className="flex min-h-svh items-center justify-center p-6">{children ?? <Loader2 className="size-5 animate-spin text-muted-foreground" aria-label="Loading" />}</div>
 }
 
@@ -60,6 +66,7 @@ function NotFound() {
 export function Router() {
   return (
     <BrowserRouter>
+      <Suspense fallback={<FullPage />}>
       <Routes>
         <Route path="/sign-in" element={<SignIn />} />
         <Route path="/sign-up" element={<SignUp />} />
@@ -91,6 +98,7 @@ export function Router() {
         </Route>
         <Route path="*" element={<NotFound />} />
       </Routes>
+      </Suspense>
     </BrowserRouter>
   )
 }
