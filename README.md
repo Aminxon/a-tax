@@ -2,7 +2,7 @@
 
 Drop in bank statement PDFs; get every transaction stored, organized and ready for your accountant. Built for families: one shared household, a role for each person.
 
-**Status: Phase 3 of 6 in progress.** Phases 1–2 complete (accounts, households, roles, invites, activity log; bulk upload and processing queue). Phase 3 so far: Bank of America parsing proven to the cent, transactions, categories, review screen. See [Roadmap](#roadmap).
+**Status: Phase 3 of 6 in progress.** Phases 1–2 complete (accounts, households, roles, invites, activity log; bulk upload and processing queue). Phase 3 so far: Bank of America checking and Chase credit cards proven to the cent, scanned statements (OCR), a general reader and an AI reader for other banks (always reviewed), transactions, categories, review screen. Accuracy per bank: [fixtures/ACCURACY.md](fixtures/ACCURACY.md). See [Roadmap](#roadmap).
 
 ## Architecture
 
@@ -91,7 +91,7 @@ See [DEPLOY.md](DEPLOY.md).
 
 ## Adding a bank parser
 
-Arrives with Phase 3: one file per bank in `packages/parser/src/banks/`, a redacted statement and its expected JSON in `fixtures/<bank>/`, and the accuracy report fails the build below 99% per bank.
+One file per bank in `packages/parser/src/banks/`, a redacted statement and its expected JSON in `fixtures/<bank>/`, and an entry in `packages/parser/test/accuracy.test.ts`, which fails the build below 99% per bank.
 
 ## Roadmap
 
