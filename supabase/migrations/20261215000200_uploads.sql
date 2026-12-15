@@ -303,6 +303,10 @@ begin
   if p_folder is not null and not exists (select 1 from public.folders where id = p_folder and household_id = p_household and deleted_at is null) then
     raise exception 'Folder not found' using errcode = '22023';
   end if;
+  -- folder permissions arrive in the Phase 4 migration (resolved when this runs, not when it's created)
+  if p_folder is not null and not public.can_write_folder(p_folder) then
+    raise exception 'You can’t upload into that folder' using errcode = '42501';
+  end if;
   if lower(p_file_name) !~ '\.pdf$' then raise exception 'Only PDF files can be uploaded' using errcode = '22023'; end if;
   if p_size is null or p_size <= 0 then raise exception 'The file is empty' using errcode = '22023'; end if;
   if p_size > 52428800 then raise exception 'Files must be 50 MB or smaller' using errcode = '22023'; end if;
