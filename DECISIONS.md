@@ -1,0 +1,31 @@
+# Decisions
+
+Choices made where the brief left room, newest last. Each one can be revisited.
+
+| # | Date | Decision | Why |
+| --- | --- | --- | --- |
+| 1 | 2026-12-15 | Parse PDFs in Node with pdfjs-dist, no Python worker | Netlify Functions run JS/TS and Go only. pdfjs gives x/y positions for every text item. |
+| 2 | 2026-12-15 | Browser uploads straight to Supabase Storage over TUS with a signed upload token | Netlify sync functions cap bodies at 6 MB; files must never pass through a function. |
+| 3 | 2026-12-15 | Parse queue is a Postgres table; a scheduled sweep retries stuck jobs | Background function payloads cap at 256 KB and runs at 15 minutes; a crashed parse must never be lost. |
+| 4 | 2026-12-15 | **No cap on transactions.** Every transaction on every page is parsed, and a statement is only marked Done when its rows prove complete | Approved by Anthony: one missing row hurts the people this app is for. See "Completeness checks" below. |
+| 5 | 2026-12-15 | Billing is a placeholder ("Free test plan"); no payment provider | Approved by Anthony: nobody is charged yet. |
+| 6 | 2026-12-15 | Real statements used as test fixtures are redacted with true redaction (text removed, not just covered) | Names, addresses, full account numbers, payee names, Zelle memos and customer reference IDs are removed. Amounts, dates and merchant names are kept so the parser is tested on real layouts. |
+| 7 | 2026-12-15 | All membership changes go through database functions; tables have no direct write policies | Rules like "admins can't change other admins" and "one owner per household" are enforced in one place the UI can't bypass. |
+| 8 | 2026-12-15 | Owner-only actions (transfer ownership, delete household) require an `aal2` session, checked in the database | MFA is enforced for owners server-side, not just in the UI. |
+| 9 | 2026-12-15 | Activity log rows come only from triggers; UPDATE, DELETE and TRUNCATE raise an error for every role | Append-only even for the table owner and the service role. |
+| 10 | 2026-12-15 | Logins are logged by a trigger on `auth.users.last_sign_in_at` | Fires on every successful sign-in without client cooperation. |
+| 11 | 2026-12-15 | Invite tokens are 256-bit random, stored only as SHA-256; links expire after 7 days; resending rotates the token | A leaked database row can't be turned into a working invite. |
+| 12 | 2026-12-15 | Admins can invite admins but can't change or remove another admin; only the owner can | Prevents admins removing each other. |
+| 13 | 2026-12-15 | Dark/light theme follows the system by default with a manual override | |
+| 14 | 2026-12-15 | Without email configured, invites show a copyable link instead of failing | "Never fail silently": the person always gets a working path. |
+
+## Completeness checks (decision 4)
+
+A statement is marked **Done** only when all of these agree. If any fails, it goes to **Needs Review** with the failing check and the suspect rows highlighted.
+
+1. Opening balance + credits − debits − fees = closing balance, to the cent.
+2. Each section's parsed rows sum to that section's printed total (e.g. "Total deposits and other credits").
+3. Card subtotals match (Bank of America prints "Subtotal for card account").
+4. Row counts match the printed counts where the bank prints them. Bank of America prints "# of deposits/credits" and "# of withdrawals/debits"; the debit count includes service fees (checked on both January and February 2026 fixtures: 63 + 3 = 66 and 47 + 3 = 50).
+5. Where a daily balance table exists, the running balance after each day's rows equals that day's printed balance. This pinpoints the exact day a row is missing.
+6. Every line on a transaction page that starts with a date and ends with an amount is consumed by exactly one parsed row; leftovers are reported, never dropped.

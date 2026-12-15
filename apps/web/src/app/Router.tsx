@@ -1,0 +1,79 @@
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
+import { Loader2 } from 'lucide-react'
+import { useAuth } from './auth'
+import { HouseholdProvider, useHousehold } from './household'
+import { AppLayout } from './Layout'
+import { useProfile } from '@/lib/queries'
+import { readableError } from '@/lib/errors'
+import { Alert } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { SignIn } from '@/features/auth/SignIn'
+import { SignUp } from '@/features/auth/SignUp'
+import { ForgotPassword, ResetPassword } from '@/features/auth/Password'
+import { AuthCallback } from '@/features/auth/Callback'
+import { MfaChallengePage, MfaRequiredPage } from '@/features/auth/Mfa'
+import { Onboarding } from '@/features/onboarding/Onboarding'
+import { AcceptInvite } from '@/features/invite/AcceptInvite'
+import { Dashboard } from '@/features/dashboard/Dashboard'
+import { MembersPage } from '@/features/members/MembersPage'
+import { HouseholdSettings, NewHousehold, ProfileSettings, SecuritySettings } from '@/features/settings/Settings'
+
+function FullPage({ children }: { children?: React.ReactNode }) {
+  return <div className="flex min-h-svh items-center justify-center p-6">{children ?? <Loader2 className="size-5 animate-spin text-muted-foreground" aria-label="Loading" />}</div>
+}
+
+function RequireSession() {
+  const { session, loading, aal } = useAuth()
+  const loc = useLocation()
+  const next = encodeURIComponent(loc.pathname + loc.search)
+  if (loading) return <FullPage />
+  if (!session) return <Navigate to={`/sign-in?next=${next}`} replace />
+  if (aal.next === 'aal2' && aal.current === 'aal1') return <Navigate to={`/mfa?next=${next}`} replace />
+  return <HouseholdProvider><Outlet /></HouseholdProvider>
+}
+
+function RequireReady() {
+  const profile = useProfile()
+  const { memberships, loading } = useHousehold()
+  const { hasVerifiedTotp } = useAuth()
+  if (profile.isLoading || loading) return <FullPage />
+  if (profile.error) {
+    return <FullPage><div className="grid max-w-sm gap-3"><Alert variant="error" title="Couldn’t load your account">{readableError(profile.error)}</Alert><Button variant="outline" onClick={() => location.reload()}>Try again</Button></div></FullPage>
+  }
+  if (!profile.data?.onboarded_at || memberships.length === 0) return <Navigate to="/onboarding" replace />
+  if (memberships.some((m) => m.role === 'owner') && !hasVerifiedTotp) return <Navigate to="/mfa/setup" replace />
+  return <AppLayout />
+}
+
+function NotFound() {
+  return <FullPage><div className="text-center"><p className="text-sm text-muted-foreground">Page not found.</p><Button asChild variant="link"><a href="/">Go home</a></Button></div></FullPage>
+}
+
+export function Router() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/sign-in" element={<SignIn />} />
+        <Route path="/sign-up" element={<SignUp />} />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/auth/callback" element={<AuthCallback />} />
+        <Route path="/invite/:token" element={<AcceptInvite />} />
+        <Route element={<RequireSession />}>
+          <Route path="/mfa" element={<MfaChallengePage />} />
+          <Route path="/mfa/setup" element={<MfaRequiredPage />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
+          <Route path="/onboarding" element={<Onboarding />} />
+          <Route element={<RequireReady />}>
+            <Route index element={<Dashboard />} />
+            <Route path="/members" element={<MembersPage />} />
+            <Route path="/settings" element={<ProfileSettings />} />
+            <Route path="/settings/security" element={<SecuritySettings />} />
+            <Route path="/settings/household" element={<HouseholdSettings />} />
+            <Route path="/households/new" element={<NewHousehold />} />
+          </Route>
+        </Route>
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </BrowserRouter>
+  )
+}

@@ -1,0 +1,10 @@
+{
+  "name": "@a-tax/netlify",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@netlify/functions": "^5.3.0",
+    "@types/node": "^26.6.12",
+    "typescript": "^5.7.0"
+  }
+}

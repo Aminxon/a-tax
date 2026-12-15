@@ -1,0 +1,20 @@
+{
+  "name": "a-tax",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.0.0",
+  "scripts": {
+    "dev": "pnpm --filter @a-tax/web dev",
+    "build": "pnpm --filter @a-tax/web build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "test:db": "vitest run --root supabase/tests",
+    "db:bundle": "node scripts/bundle-sql.mjs"
+  },
+  "devDependencies": {
+    "pg": "^8.13.1",
+    "@types/pg": "^8.11.10",
+    "vitest": "^4.0.0",
+    "typescript": "^5.7.0"
+  }
+}

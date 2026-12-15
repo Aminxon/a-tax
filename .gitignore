@@ -1,0 +1,9 @@
+node_modules
+dist
+.env
+.env.*
+!.env.example
+.netlify
+playwright-report
+test-results
+*.local

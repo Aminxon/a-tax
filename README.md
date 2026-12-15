@@ -1,0 +1,95 @@
+# A Tax
+
+Drop in bank statement PDFs; get every transaction stored, organized and ready for your accountant. Built for families: one shared household, a role for each person.
+
+**Status: Phase 1 of 6 complete** (accounts, households, roles, invites, activity log). See [Roadmap](#roadmap).
+
+## Architecture
+
+```
+ Browser (React SPA on Netlify CDN)
+   │  supabase-js: auth, queries (RLS), Realtime feed
+   │  PDFs ──── resumable upload (TUS, signed token) ────────────┐   (Phase 2)
+   ▼                                                              ▼
+ Netlify Functions                                        Supabase
+   /api/send-invite   (sync)  ── checks invite via RLS ──▶  Postgres + RLS on every table
+   parse-statement    (background, Phase 2–3) ───────────▶   append-only activity_log (triggers)
+   sweep-jobs         (scheduled, Phase 2)                  Auth (password, magic link, Google, TOTP MFA)
+                                                            Storage (private bucket, Phase 2)
+                                                            Realtime (activity feed)
+```
+
+Files never pass through a function. The parser is a plain TypeScript package so tests and production run the same code. The full design, schema and parsing pipeline are in the design doc.
+
+## Repository layout
+
+```
+apps/web/              React 19 + Vite + Tailwind 4 + shadcn/ui + TanStack Query
+  src/app/             providers, router and guards, layout
+  src/features/        auth, onboarding, invite, members, settings, activity, dashboard
+  src/components/ui/   shadcn components
+netlify/functions/     server functions (send-invite)
+supabase/migrations/   schema, RLS, triggers, functions (source of truth)
+supabase/setup.sql     all migrations in one file, for the SQL editor (generated)
+supabase/tests/        RLS and permission tests against real Postgres
+fixtures/              redacted real statements for parser tests
+scripts/               SQL bundler, PDF redaction
+```
+
+## Data model (Phase 1)
+
+| Table | Purpose |
+| --- | --- |
+| `profiles` | One per user: name, phone, time zone, currency |
+| `households` | The shared workspace; soft-deleted |
+| `household_members` | User + household + role (`owner`, `admin`, `member`, `viewer`); exactly one owner |
+| `invites` | Email, role, SHA-256 of the token, expiry, accepted / revoked |
+| `activity_log` | Append-only: who, action, object, before → after, when |
+
+Later phases add `accounts`, `statements`, `parse_jobs`, `transactions`, `categories`, `category_rules`, `folders`, `saved_views`, `reports` and more, all carrying `household_id` and RLS.
+
+## Roles
+
+| | Owner | Admin | Member | Viewer / Accountant |
+| --- | --- | --- | --- | --- |
+| Invite people, resend, revoke | ✓ | ✓ | | |
+| Change roles, remove people | ✓ | ✓ except other admins | | |
+| Transfer ownership, delete household | ✓ with MFA | | | |
+| Rename household | ✓ | ✓ | | |
+| See the whole activity log | ✓ | ✓ | own entries | own entries |
+
+Owners must set up an authenticator app before they can use the app.
+
+## Develop
+
+```bash
+pnpm install
+cp .env.example apps/web/.env.local      # fill in your Supabase URL and anon key
+pnpm dev                                  # http://localhost:5173
+```
+
+## Test
+
+```bash
+pnpm --filter @a-tax/web test             # UI logic
+pnpm test:db                              # RLS + permissions; needs Postgres 15+ (TEST_DATABASE_URL)
+```
+
+The database tests load `supabase/tests/shim.sql` (Supabase's `auth.uid()`, roles and `auth.users`) and every migration into a fresh database, then act as real users exactly the way Supabase's API does (`set role authenticated` + JWT claims).
+
+## Deploy
+
+See [DEPLOY.md](DEPLOY.md).
+
+## Adding a bank parser
+
+Arrives with Phase 3: one file per bank in `packages/parser/src/banks/`, a redacted statement and its expected JSON in `fixtures/<bank>/`, and the accuracy report fails the build below 99% per bank.
+
+## Roadmap
+
+1. **Accounts, households, roles, invites, activity log** · done
+2. Storage, bulk upload (50+ PDFs, folders, ZIP), processing queue
+3. Parsing engine, completeness checks, review screen (Bank of America first, using the real fixtures; then Chase and the other 8)
+4. Transactions grid, saved views, selection stats, folders
+5. Reports, exports, sharing, scheduled emails
+6. Hardening, performance, full Playwright suite, deploy polish
