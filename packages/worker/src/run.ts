@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto'
 import type pg from 'pg'
-import { extractPdf, ExtractError } from '@a-tax/parser/extract'
-import { detectStatement, BANKS, parseStatement, normalize } from '@a-tax/parser'
+import { extractPdf, ExtractError } from '../../parser/src/extract'
+import { ocrPages } from '../../parser/src/ocr'
+import { detectStatement, BANKS, parseStatement, normalize } from '../../parser/src/index'
 
 export interface FileStore { download(path: string): Promise<Uint8Array> }
 
@@ -52,17 +53,23 @@ export async function processJob(db: pg.ClientBase, files: FileStore, job: Job):
     if (hash !== st.file_sha256) throw new ExtractError('The stored file doesn’t match the one you uploaded. Upload it again.', true)
 
     const doc = await extractPdf(bytes)
+    // Scanned pages have no text layer: read them with OCR on this server, then parse as usual.
     const scanned = doc.pages.filter((p) => !p.hasText).map((p) => p.pageNo)
+    if (scanned.length) {
+      const read = await ocrPages(bytes, scanned)
+      doc.pages = doc.pages.map((p) => read.find((r) => r.pageNo === p.pageNo) ?? p)
+    }
+    const unreadable = doc.pages.filter((p) => !p.hasText).map((p) => p.pageNo)
     const det = detectStatement(doc.pages.slice(0, 2).map((p) => p.text).join('\n'))
-
-    const parsed = scanned.length ? null : parseStatement(doc.pages)
+    const parsed = parseStatement(doc.pages)
 
     // Nothing we can prove: keep the pages and say exactly why it needs a person.
     const reasons: string[] = []
     if (!parsed) {
       reasons.push(`Read ${doc.pageCount} page${doc.pageCount === 1 ? '' : 's'}${det.bankName ? ` of a ${det.bankName} ${det.type === 'unknown' ? '' : det.type.replace('_', ' ') + ' '}statement` : ''}.`)
-      if (scanned.length) reasons.push(`Page${scanned.length > 1 ? 's' : ''} ${scanned.join(', ')} ${scanned.length > 1 ? 'are' : 'is'} scanned images. Reading scanned statements arrives in a later release.`)
-      else if (!det.bank) reasons.push(`The bank wasn’t recognized. Supported: ${Object.values(BANKS).map((b) => b.name).join(', ')}.`)
+      if (scanned.length) reasons.push(`Page${scanned.length > 1 ? 's' : ''} ${scanned.join(', ')} ${scanned.length > 1 ? 'were' : 'was'} scanned and read with OCR.`)
+      if (unreadable.length) reasons.push(`No text could be read on page${unreadable.length > 1 ? 's' : ''} ${unreadable.join(', ')}. If it isn’t blank, upload a clearer copy.`)
+      if (!det.bank) reasons.push(`The bank wasn’t recognized. Supported: ${Object.values(BANKS).map((b) => b.name).join(', ')}.`)
       else reasons.push(`Automatic reading for this ${det.bankName} layout arrives in a later release. No transactions were saved yet.`)
     }
 
@@ -70,8 +77,8 @@ export async function processJob(db: pg.ClientBase, files: FileStore, job: Job):
       await db.query('delete from public.statement_pages where statement_id = $1', [st.id])
       for (const p of doc.pages) {
         await db.query(
-          `insert into public.statement_pages (statement_id, page_no, width, height, has_text, text, items) values ($1,$2,$3,$4,$5,$6,$7)`,
-          [st.id, p.pageNo, p.width, p.height, p.hasText, p.text, JSON.stringify(p.items)],
+          `insert into public.statement_pages (statement_id, page_no, width, height, has_text, ocr_used, text, items) values ($1,$2,$3,$4,$5,$6,$7,$8)`,
+          [st.id, p.pageNo, p.width, p.height, p.hasText, Boolean(p.ocrUsed), p.text, JSON.stringify(p.items)],
         )
       }
       await db.query(`update public.statements set page_count = $2, bank_hint = coalesce($3, bank_hint), last4_hint = coalesce($4, last4_hint) where id = $1`,
@@ -81,7 +88,7 @@ export async function processJob(db: pg.ClientBase, files: FileStore, job: Job):
         const s = parsed.statement
         const payload = {
           bank: s.bank, accountType: s.accountType, last4: s.last4 ?? det.last4, periodStart: s.periodStart, periodEnd: s.periodEnd,
-          printed: s.printed, leftovers: s.leftovers, parser: s.parser, complete: parsed.complete, checks: parsed.checks,
+          printed: s.printed, leftovers: s.leftovers, parser: s.parser, complete: parsed.complete, checks: parsed.checks, ocr: scanned.length > 0,
           transactions: s.transactions.map((t) => ({ ...t, ...normalize(t) })),
         }
         const r = (await db.query('select * from public.save_parse_result($1, $2)', [st.id, JSON.stringify(payload)])).rows[0]

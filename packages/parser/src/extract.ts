@@ -13,7 +13,7 @@ export const MIN_TEXT_CHARS = 20
 
 type PdfJs = typeof import('pdfjs-dist')
 let pdfjsPromise: Promise<PdfJs> | null = null
-async function loadPdfJs(): Promise<PdfJs> {
+export async function loadPdfJs(): Promise<PdfJs> {
   // the legacy build runs in Node without a DOM
   pdfjsPromise ??= (async () => {
     // Load the worker code in-process. This also makes serverless bundlers ship the file,
@@ -63,11 +63,7 @@ export async function extractPdf(data: Uint8Array, opts: { maxPages?: number } =
       const [, , , , x, y] = raw.transform as number[]
       items.push({ str: raw.str, x: round(x), y: round(y), w: round(raw.width), h: round(raw.height) })
     }
-    const lines = toLines(items)
-    lines.forEach(maskLine)
-    const text = maskAccountNumbers(lines.map(lineText).join('\n'))
-    const chars = text.replace(/\s/g, '').length
-    pages.push({ pageNo: n, width: round(vp.width), height: round(vp.height), hasText: chars >= MIN_TEXT_CHARS, text, items })
+    pages.push(buildPage(n, round(vp.width), round(vp.height), items))
     page.cleanup()
   }
   await task.destroy()
@@ -75,3 +71,12 @@ export async function extractPdf(data: Uint8Array, opts: { maxPages?: number } =
 }
 
 const round = (n: number) => Math.round(n * 100) / 100
+
+/** Masks account numbers in place and builds the page's text. Used for text layers and OCR alike. */
+export function buildPage(pageNo: number, width: number, height: number, items: TextItem[], ocrUsed = false): ExtractedPage & { ocrUsed: boolean } {
+  const lines = toLines(items)
+  lines.forEach(maskLine)
+  const text = maskAccountNumbers(lines.map(lineText).join('\n'))
+  const chars = text.replace(/\s/g, '').length
+  return { pageNo, width, height, hasText: chars >= MIN_TEXT_CHARS, text, items, ocrUsed }
+}

@@ -10,8 +10,10 @@
   },
   "dependencies": {
     "@a-tax/worker": "workspace:^",
+    "@napi-rs/canvas": "^1.2.1",
     "@supabase/supabase-js": "^2",
     "pdfjs-dist": "^6.5.438",
-    "pg": "^8.13.1"
+    "pg": "^8.13.1",
+    "tesseract.js": "6.0.1"
   }
 }

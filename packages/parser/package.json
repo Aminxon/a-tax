@@ -5,14 +5,17 @@
   "exports": {
     ".": "./src/index.ts",
     "./extract": "./src/extract.ts",
-    "./lines": "./src/lines.ts"
+    "./lines": "./src/lines.ts",
+    "./ocr": "./src/ocr.ts"
   },
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "pdfjs-dist": "^6.5.438"
+    "@napi-rs/canvas": "^1.2.1",
+    "pdfjs-dist": "^6.5.438",
+    "tesseract.js": "6.0.1"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

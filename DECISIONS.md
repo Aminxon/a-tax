@@ -32,6 +32,11 @@ Choices made where the brief left room, newest last. Each one can be revisited.
 | 26 | 2026-12-15 | Categories map to Schedule C lines | Built-in rules use the card's merchant category code (MCC) and common wording; a person's choice always wins, and "Always for this merchant" saves a household rule that also updates earlier rows not set by hand. |
 | 27 | 2026-12-15 | Duplicates are marked, not deleted | Same account, date, amount and words on a different statement. A person removes the copy or clears the mark. |
 | 28 | 2026-12-15 | The review screen draws the PDF itself (pdf.js on a canvas) | instead of embedding it, so the strict CSP stays and the exact lines a row came from can be highlighted. |
+| 29 | 2026-12-15 | Scanned pages are read with OCR (Tesseract) inside our own background function, then go through the same bank parser and checks | No page image leaves our servers. OCR misreads are caught by the bank's own totals, the same way as any other error. |
+| 30 | 2026-12-15 | A scanned statement always goes to review, even when every check passes | The amounts are proven, but names and descriptions were read from an image. A person glances over them. |
+| 31 | 2026-12-15 | The OCR model and an engine build with its wasm embedded live in `packages/parser/ocr-data/`, loaded through a one-line patch to tesseract.js | Netlify's bundler drops files under `node_modules` from `included_files`, so the separate `.wasm` never reached the function. Tested by running the unzipped bundle. |
+| 32 | 2026-12-15 | pnpm uses a flat `node_modules` (`node-linker=hoisted`) | Serverless bundling and native modules (`@napi-rs/canvas`) resolve reliably without pnpm's symlinked layout. |
+| 33 | 2026-12-15 | Netlify functions import the worker and parser by relative path, not as workspace packages | As packages they were left out of the bundle as raw TypeScript and the function couldn't start. Found by loading the built bundle. |
 
 ## Completeness checks (decision 4)
 

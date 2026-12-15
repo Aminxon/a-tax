@@ -1,5 +1,5 @@
 import type { Context } from '@netlify/functions'
-import { drain } from '@a-tax/worker'
+import { drain } from '../../packages/worker/src/run'
 import { connect, storage } from '../lib/shared.ts'
 
 /**

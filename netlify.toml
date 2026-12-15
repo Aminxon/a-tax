@@ -11,7 +11,9 @@
   directory = "netlify/functions"
   node_bundler = "esbuild"
   # pdfjs loads its own worker file at runtime, so it ships as a normal dependency
-  external_node_modules = ["pdfjs-dist", "pg"]
+  external_node_modules = ["pdfjs-dist", "pg", "tesseract.js", "tesseract.js-core", "@napi-rs/canvas"]
+  # the OCR language model is read from disk at runtime
+  included_files = ["packages/parser/ocr-data/**", "node_modules/tesseract.js-core/*.wasm"]
 
 # Single-page app: every unknown path serves index.html (functions under /api are matched first).
 [[redirects]]

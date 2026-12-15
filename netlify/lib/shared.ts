@@ -1,6 +1,6 @@
 import pg from 'pg'
 import { createClient } from '@supabase/supabase-js'
-import type { FileStore } from '@a-tax/worker'
+import type { FileStore } from '../../packages/worker/src/run'
 
 export function env(name: string): string {
   const v = process.env[name]

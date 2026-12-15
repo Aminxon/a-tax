@@ -34,6 +34,18 @@ const LEDGER_PAIR = /(\d{2}\/\d{2})\s+(-?[\d,]+\.\d{2})/g
 const NOISE = /^(continued on the next page|Page \d+ of \d+|Date (Description|Transaction description|Check #)\b.*|Your checking account|Your savings account)$/i
 const ROW_GAP = 15 // points; a continuation sits directly under its row
 
+/** "-838" at the end of an OCR'd row or in a ledger pair → "-8.38". */
+function repairOcrAmounts(s: string): string {
+  return s.replace(/(^|\s)(-?\$?)(\d{1,3}(?:,\d{3})*|\d+)(\d{2})(?=\s|$)/g, (m, pre, sign, whole, cents, off, all: string) => {
+    // only numbers sitting in an amount column: at the end, or right after a ledger date
+    const before = all.slice(0, off).trimEnd()
+    const atEnd = all.slice(off + m.length).trim() === ''
+    if (!atEnd && !/\d{2}\/\d{2}$/.test(before)) return m
+    if (/\d{2}\/\d{2}$/.test(before) || atEnd) return `${pre}${sign}${whole}.${cents}`
+    return m
+  })
+}
+
 function sectionFor(text: string): SectionDef | null {
   const base = text.replace(/\s+-\s+continued$/i, '').trim()
   return SECTIONS.find((s) => s.re.test(base)) ?? null
@@ -77,48 +89,51 @@ export function parseBofa(pages: ExtractedPage[]): ParsedStatement | null {
     // The card group carries over too, until its subtotal or a new (non-continued) section.
     section = null; last = null; inLedger = false
     lines.forEach((line: TextItem[], idx) => {
-      const text = lineText(line).trim()
+      // OCR spacing varies: match headers and totals on single-spaced text, read rows from the original
+      const text = lineText(line).trim().replace(/\s{2,}/g, (m) => (page.ocrUsed ? '   ' : m))
+      const flat = text.replace(/\s+/g, ' ')
       const x = line[0].x
       const y = line[0].y
       const id = `${page.pageNo}:${idx}`
       if (!text) return
 
       // ---- account summary (first page)
-      if (/^Account summary$/i.test(text)) { inSummary = true; return }
+      if (/^Account summary$/i.test(flat)) { inSummary = true; return }
       if (inSummary) {
         let m: RegExpMatchArray | null
-        if ((m = text.match(/^Beginning balance on .+?\s(-?\$?-?[\d,]+\.\d{2})/i))) printed.openingCents = toCents(m[1])
-        else if ((m = text.match(/^Ending balance on .+?\s(-?\$?-?[\d,]+\.\d{2})/i))) { printed.closingCents = toCents(m[1]); inSummary = false }
-        else if ((m = text.match(/^Deposits and other (?:credits|additions)\s+(-?\$?[\d,]+\.\d{2})/i))) printed.creditsCents = Math.abs(toCents(m[1]) ?? 0)
-        else if ((m = text.match(/^(?:Withdrawals and other (?:debits|subtractions)|ATM and debit card subtractions|Other subtractions)\s+(-?\$?[\d,]+\.\d{2})/i))) summaryDebits = (summaryDebits ?? 0) + Math.abs(toCents(m[1]) ?? 0)
-        else if ((m = text.match(/^Checks\s+(-?\$?[\d,]+\.\d{2})/i))) printed.checksCents = Math.abs(toCents(m[1]) ?? 0)
-        else if ((m = text.match(/^Service fees\s+(-?\$?[\d,]+\.\d{2})/i))) printed.feesCents = Math.abs(toCents(m[1]) ?? 0)
-        else if ((m = text.match(/^# of deposits\/credits:\s*(\d+)/i))) printed.creditCount = Number(m[1])
-        else if ((m = text.match(/^# of withdrawals\/debits:\s*(\d+)/i))) printed.debitCount = Number(m[1])
+        // two columns can arrive as one line (OCR): read counts wherever they are
+        if ((m = flat.match(/# of deposits\/credits:\s*(\d+)/i))) printed.creditCount = Number(m[1])
+        if ((m = flat.match(/# of withdrawals\/debits:\s*(\d+)/i))) printed.debitCount = Number(m[1])
+        if ((m = flat.match(/^Beginning balance on .+?\s(-?\$?-?[\d,]+\.\d{2})/i))) printed.openingCents = toCents(m[1])
+        else if ((m = flat.match(/^Ending balance on .+?\s(-?\$?-?[\d,]+\.\d{2})/i))) { printed.closingCents = toCents(m[1]); inSummary = false }
+        else if ((m = flat.match(/^Deposits and other (?:credits|additions)\s+(-?\$?[\d,]+\.\d{2})/i))) printed.creditsCents = Math.abs(toCents(m[1]) ?? 0)
+        else if ((m = flat.match(/^(?:Withdrawals and other (?:debits|subtractions)|ATM and debit card subtractions|Other subtractions)\s+(-?\$?[\d,]+\.\d{2})/i))) summaryDebits = (summaryDebits ?? 0) + Math.abs(toCents(m[1]) ?? 0)
+        else if ((m = flat.match(/^Checks\s+(-?\$?[\d,]+\.\d{2})/i))) printed.checksCents = Math.abs(toCents(m[1]) ?? 0)
+        else if ((m = flat.match(/^Service fees\s+(-?\$?[\d,]+\.\d{2})/i))) printed.feesCents = Math.abs(toCents(m[1]) ?? 0)
         return
       }
 
       // ---- daily ledger balances
-      if (/^Daily (ledger )?balances$/i.test(text)) { inLedger = true; section = null; last = null; return }
+      if (/^Daily (ledger )?balances$/i.test(flat)) { inLedger = true; section = null; last = null; return }
       if (inLedger) {
-        if (/^Date Balance/i.test(text)) return
-        const pairs = [...text.matchAll(LEDGER_PAIR)]
-        if (pairs.length && DATED.test(text)) {
+        if (/^Date Balance/i.test(flat)) return
+        const pairs = [...(page.ocrUsed ? repairOcrAmounts(flat) : flat).matchAll(LEDGER_PAIR)]
+        if (pairs.length && DATED.test(flat)) {
           for (const p of pairs) {
             const d = shortDate(p[1], period), c = toCents(p[2])
             if (d && c !== null) printed.dailyBalances.push({ date: d, cents: c })
           }
           return
         }
-        if (!/^Page \d+ of/i.test(text)) inLedger = false
+        if (!/^Page \d+ of/i.test(flat)) inLedger = false
         else return
       }
 
       // ---- section headers, totals and subtotals
-      const sec = sectionFor(text)
+      const sec = sectionFor(flat)
       if (sec && x < 60) { if (!/continued/i.test(text)) group = null; section = sec; last = null; feeRows = sec.kind !== 'fee' || /continued/i.test(text) && feeRows; return }
 
-      const tot = text.match(TOTAL)
+      const tot = flat.match(TOTAL)
       if (tot) {
         const name = SECTIONS.find((s) => s.name.toLowerCase() === tot[1].toLowerCase() || s.re.test(tot[1]))
         const cents = toCents(tot[2])
@@ -127,10 +142,10 @@ export function parseBofa(pages: ExtractedPage[]): ParsedStatement | null {
         return
       }
 
-      const cardHdr = text.match(/^Card account #\s*(?:[X•*\d]{4}\s*){3}(\d{4})$/i)
+      const cardHdr = flat.match(/^Card account #\s*(?:[X•*\d]{4}\s*){3}(\d{4})$/i)
       if (cardHdr && section) { group = `Card account ••${cardHdr[1]}`; last = null; return }
 
-      const sub = text.match(/^Subtotal for card account #\s*(?:[X•*\d]{4}\s*){3}(\d{4})\s+(-?\$?-?[\d,]+\.\d{2})$/i)
+      const sub = flat.match(/^Subtotal for card account #\s*(?:[X•*\d]{4}\s*){3}(\d{4})\s+(-?\$?-?[\d,]+\.\d{2})$/i)
       if (sub) {
         const cents = toCents(sub[2])
         if (cents !== null) printed.subtotals.push({ label: `Card ••${sub[1]}`, cents, group: `Card account ••${sub[1]}` })
@@ -138,9 +153,9 @@ export function parseBofa(pages: ExtractedPage[]): ParsedStatement | null {
         return
       }
 
-      if (/^continued on the next page$/i.test(text)) { section = null; last = null; return }
-      if (section?.kind === 'fee' && /^Date Transaction description\b/i.test(text)) { feeRows = true; return }
-      if (NOISE.test(text)) return
+      if (/^continued on the next page$/i.test(flat)) { section = null; last = null; return }
+      if (section?.kind === 'fee' && /^Date Transaction description\b/i.test(flat)) { feeRows = true; return }
+      if (NOISE.test(flat)) return
 
       // ---- rows
       if (section && (section.kind !== 'fee' || feeRows)) {
@@ -162,7 +177,14 @@ export function parseBofa(pages: ExtractedPage[]): ParsedStatement | null {
         }
         const row = text.match(ROW)
         if (row) {
-          const rest = row[2]
+          let rest = row[2]
+          let repaired = false
+          if (page.ocrUsed && !AMOUNT_AT_END.test(rest)) {
+            // OCR sometimes drops the decimal point ("-838" for "-8.38"). Restore it, mark the row for a
+            // look, and let the bank's totals decide: a wrong guess can't pass the balance checks.
+            const fixed = repairOcrAmounts(rest)
+            if (fixed !== rest) { rest = fixed; repaired = true }
+          }
           const am = rest.match(AMOUNT_AT_END)
           const amt = am ? toCents(am[1]) : null
           const date = shortDate(row[1], period)
@@ -172,7 +194,7 @@ export function parseBofa(pages: ExtractedPage[]): ParsedStatement | null {
           const txn: ParsedTxn = {
             date, postedDate: date, descriptionRaw: desc, amountCents: section.kind === 'credit' ? amt : signed,
             type: typeFor(section.kind, desc), balanceCents: null, checkNumber: null, sourcePage: page.pageNo,
-            section: section.name, group, lineIds: [id], confidence: 1,
+            section: section.name, group, lineIds: [id], confidence: repaired ? 0.5 : page.ocrUsed ? 0.85 : 1,
           }
           transactions.push(txn)
           last = { txn, y, page: page.pageNo }

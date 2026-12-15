@@ -1374,6 +1374,7 @@ language plpgsql security definer set search_path = '' as $$
 declare
   v_s public.statements; v_account uuid; v_t jsonb; v_seq int := 0; v_cat record;
   v_complete boolean := coalesce((p_result ->> 'complete')::boolean, false);
+  v_ocr boolean := coalesce((p_result ->> 'ocr')::boolean, false);
   v_status public.statement_status; v_reason text; v_dups int; v_fp text; v_date date; v_amount bigint;
   v_desc text; v_failed text;
 begin
@@ -1428,6 +1429,10 @@ begin
   if v_seq = 0 then
     v_status := 'needs_review';
     v_reason := 'No transactions were found on this statement. Check the PDF and add rows by hand if it has any.';
+  elsif v_complete and v_dups = 0 and v_ocr then
+    -- amounts are proven by the bank's totals, but names and descriptions came from OCR
+    v_status := 'needs_review';
+    v_reason := format('This statement was scanned. All %s amounts were read and proven against the bank’s own totals; glance over the descriptions, which were read from the image.', v_seq);
   elsif v_complete and v_dups = 0 then
     v_status := 'done';
     v_reason := format('All %s transactions read and proven against the bank’s own totals.', v_seq);
@@ -1436,7 +1441,8 @@ begin
     v_reason := format('All %s transactions read and proven, but %s also appear on another statement. Confirm they are duplicates.', v_seq, v_dups);
   else
     v_status := 'needs_review';
-    v_reason := format('%s transactions read, but not every check passed%s. Compare with the PDF before using these numbers.',
+    v_reason := format('%s%s transactions read, but not every check passed%s. Compare with the PDF before using these numbers.',
+                       case when v_ocr then 'This statement was scanned and read with OCR. ' else '' end,
                        v_seq, case when v_failed is not null then ' (' || v_failed || ')' else '' end);
   end if;
 

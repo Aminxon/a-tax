@@ -1,5 +1,5 @@
 export interface TextItem { str: string; x: number; y: number; w: number; h: number }
-export interface ExtractedPage { pageNo: number; width: number; height: number; hasText: boolean; text: string; items: TextItem[] }
+export interface ExtractedPage { pageNo: number; width: number; height: number; hasText: boolean; text: string; items: TextItem[]; ocrUsed?: boolean }
 
 /** Groups text items into lines (top to bottom, left to right). Items keep their x/y. */
 export function toLines(items: TextItem[], tolerance = 2.5): TextItem[][] {

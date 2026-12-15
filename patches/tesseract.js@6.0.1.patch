@@ -1,0 +1,15 @@
+diff --git a/src/worker-script/node/getCore.js b/src/worker-script/node/getCore.js
+index dfb358f56eaf2525237a836a35e75511403648fa..6b4886a79e68a986aa8776efafb4be39c1c59a73 100644
+--- a/src/worker-script/node/getCore.js
++++ b/src/worker-script/node/getCore.js
+@@ -9,6 +9,10 @@ let TesseractCore = null;
+  * TesseractCore.
+  */
+ module.exports = async (oem, _, res) => {
++  if (TesseractCore === null && process.env.TESSERACT_CORE_FILE) {
++    // A Tax: load a core with the wasm embedded, so serverless bundles don't need the separate .wasm file
++    TesseractCore = require(process.env.TESSERACT_CORE_FILE);
++  }
+   if (TesseractCore === null) {
+     const statusText = 'loading tesseract core';
+ 

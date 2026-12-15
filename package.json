@@ -12,9 +12,14 @@
     "db:bundle": "node scripts/bundle-sql.mjs"
   },
   "devDependencies": {
-    "pg": "^8.13.1",
     "@types/pg": "^8.11.10",
-    "vitest": "^4.0.0",
-    "typescript": "^5.7.0"
+    "pg": "^8.13.1",
+    "typescript": "^5.7.0",
+    "vitest": "^4.0.0"
+  },
+  "pnpm": {
+    "patchedDependencies": {
+      "tesseract.js@6.0.1": "patches/tesseract.js@6.0.1.patch"
+    }
   }
 }

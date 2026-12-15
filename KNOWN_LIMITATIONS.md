@@ -9,7 +9,7 @@
 - **Undo** covers profile edits, household renames and role changes made in the last 7 days. More object types follow as they're built.
 - **Only Bank of America is read automatically so far.** Chase and the other 8 banks follow; each needs a real (redacted) statement to prove it. Statements from other banks stop at Needs review with their pages stored.
 - **Re-processing a statement replaces hand-edited parsed rows** (rows added by hand stay). Retry is only offered for failed or flagged statements.
-- **Scanned (image-only) pages** are detected and sent to review with no rows; OCR is still to come in Phase 3.
+- **Scanned statements take about 6 seconds a page** to read, and always go to review. A background run has 15 minutes, so one scanned statement can be up to about 100 pages.
 - **A file uploaded for the wrong person or folder** can't be moved from the UI yet (the database function exists; the screen comes with folders in Phase 4).
 - **Processing needs Netlify Functions.** On a drag-and-drop deploy, uploads wait in the queue until the site is deployed with the CLI or from Git.
 - **Deleting a statement** isn't available yet; it arrives with the 30-day trash in Phase 4. Originals are kept permanently by design.

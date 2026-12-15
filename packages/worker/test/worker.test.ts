@@ -67,6 +67,24 @@ describe('background worker', () => {
     expect(r.reason).toMatch(/57 also appear on another statement/)
   })
 
+  it('reads a scanned statement with OCR: every row proven against the balances, and always sent to review', async () => {
+    await pool.query('delete from public.transactions') // keep the duplicate check out of this test
+    const s = await upload('feb-scanned.pdf', new Uint8Array(readFileSync(join(fixtures, 'bofa-business-checking-2026-02-scanned.pdf'))))
+    const [r] = await drain(db, files, { worker: 'test', firstJob: s.job, budgetMs: 600_000 })
+    expect(r.status).toBe('needs_review')
+    expect(r.reason).toMatch(/scanned/)
+    const st = (await pool.query('select txn_count, opening_cents, closing_cents, checks from public.statements where id = $1', [s.id])).rows[0]
+    expect(st.txn_count).toBe(57)
+    // OCR can misread a printed figure (this scan reads one summary total wrong); the checks must say so
+    // rather than pass. The rows themselves still match the opening, closing and every daily balance.
+    const ok = Object.fromEntries((st.checks as { id: string; ok: boolean }[]).map((c) => [c.id, c.ok]))
+    expect(ok).toMatchObject({ balance: true, daily_balances: true, section_totals: true, leftovers: true })
+    const sum = Number((await pool.query('select sum(amount_cents) s from public.transactions where statement_id = $1', [s.id])).rows[0].s)
+    expect(Number(st.opening_cents) + sum).toBe(Number(st.closing_cents))
+    const ocr = (await pool.query('select count(*) filter (where ocr_used)::int n from public.statement_pages where statement_id = $1', [s.id])).rows[0].n
+    expect(ocr).toBe(6)
+  }, 600_000)
+
   it('fails right away, with a reason, when the stored file was altered', async () => {
     const real = new Uint8Array(readFileSync(join(fixtures, 'bofa-business-checking-2026-01.pdf')))
     const tampered = real.slice(); tampered[tampered.length - 10] ^= 1
