@@ -1,3 +1,4 @@
+import * as tus from 'tus-js-client'
 import type { DetailedError } from 'tus-js-client'
 import { supabase } from '@/lib/supabase'
 
@@ -10,7 +11,6 @@ const ANON = import.meta.env.VITE_SUPABASE_ANON_KEY as string
  */
 export function tusUpload(file: File, objectName: string, onProgress: (pct: number) => void, signal: AbortSignal): Promise<void> {
   return new Promise(async (resolve, reject) => {
-    const tus = await import('tus-js-client') // downloaded with the first upload
     const { data } = await supabase.auth.getSession()
     if (!data.session) return reject(new Error('Your session expired. Sign in again.'))
     const upload = new tus.Upload(file, {

@@ -10,6 +10,15 @@ import { ThemeProvider, useTheme } from '@/app/theme'
 import { Router } from '@/app/Router'
 import { Alert } from '@/components/ui/alert'
 
+// After a new release the old screen files are gone. If one fails to load, reload once to get the new ones.
+window.addEventListener('vite:preloadError', (event) => {
+  const last = Number(sessionStorage.getItem('atax-reloaded') ?? 0)
+  if (Date.now() - last < 60_000) return // already tried; let the error show
+  event.preventDefault()
+  sessionStorage.setItem('atax-reloaded', String(Date.now()))
+  location.reload()
+})
+
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, retry: (n, err) => n < 2 && !/permission|JWT/i.test(String((err as Error)?.message)) } },
 })
