@@ -7,3 +7,11 @@ describe('after the two-step code', () => {
     for (const n of [null, '', '/mfa', '/mfa?next=%2Fmfa', '/mfa/setup', '//evil.example', 'https://evil.example']) expect(safeNext(n)).toBe('/')
   })
 })
+
+import { tusEndpoint } from '@/lib/upload/tus'
+describe('resumable upload address', () => {
+  it('uses the storage host for Supabase projects', () => {
+    expect(tusEndpoint('https://abc123.supabase.co')).toBe('https://abc123.storage.supabase.co/storage/v1/upload/resumable')
+    expect(tusEndpoint('http://localhost:54321/')).toBe('http://localhost:54321/storage/v1/upload/resumable')
+  })
+})

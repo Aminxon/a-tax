@@ -3,7 +3,11 @@ import type { DetailedError } from 'tus-js-client'
 import { supabase } from '@/lib/supabase'
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string
-const ANON = import.meta.env.VITE_SUPABASE_ANON_KEY as string
+/** Supabase's guide sends resumable uploads to the project's storage host, with only the user's token. */
+export function tusEndpoint(url: string): string {
+  const m = /^https:\/\/([a-z0-9]+)\.supabase\.co\/?$/i.exec(url.trim())
+  return m ? `https://${m[1]}.storage.supabase.co/storage/v1/upload/resumable` : `${url.replace(/\/$/, '')}/storage/v1/upload/resumable`
+}
 
 /**
  * Uploads straight to Supabase Storage with the person's own session, in 6 MB chunks.
@@ -14,9 +18,10 @@ export function tusUpload(file: File, objectName: string, onProgress: (pct: numb
     const { data } = await supabase.auth.getSession()
     if (!data.session) return reject(new Error('Your session expired. Sign in again.'))
     const upload = new tus.Upload(file, {
-      endpoint: `${SUPABASE_URL}/storage/v1/upload/resumable`,
+      endpoint: tusEndpoint(SUPABASE_URL),
       retryDelays: [0, 1000, 3000, 5000, 10000, 20000],
-      headers: { authorization: `Bearer ${data.session.access_token}`, apikey: ANON, 'x-upsert': 'false' },
+      // no apikey header: a new-style publishable key isn't a JWT, and Storage tries to read it as one ("Invalid Compact JWS")
+      headers: { authorization: `Bearer ${data.session.access_token}`, 'x-upsert': 'false' },
       uploadDataDuringCreation: true,
       removeFingerprintOnSuccess: true,
       chunkSize: 6 * 1024 * 1024, // Supabase requires exactly 6 MB chunks
