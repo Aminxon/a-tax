@@ -13,7 +13,9 @@
 - **Re-processing a statement replaces hand-edited parsed rows** (rows added by hand stay). Retry is only offered for failed or flagged statements.
 - **Scanned statements take about 6 seconds a page** to read, and always go to review. A background run has 15 minutes, so one scanned statement can be up to about 100 pages.
 - **Processing needs Netlify Functions.** On a drag-and-drop deploy, uploads wait in the queue until the site is deployed with the CLI or from Git.
-- **Filtering by a folder shows that folder's statements only**, not its subfolders'. Open each subfolder, or group by folder.
+- **Filtering by a folder shows that folder's transactions only**, not its subfolders'. Pick the subfolders too, or group by folder.
+- **Moving transactions to another folder is for organising only.** Who can see a transaction still follows its statement's folder, so a member who can't see the statement won't see the moved rows either. If the folder a row was moved to is deleted for good, the row shows as "No folder"; "Use their statement's folder" puts it back.
+- **$0.00 lines on a statement are kept as rows** (so the count matches the bank's). They don't change any total.
 - **Above 20,000 rows, grouping shows one line per group** (count and total); click a group to see its rows. Below 20,000, groups expand inline.
 - **The grid doesn't update live** when someone else edits; it refreshes when you come back to the page or press refresh.
 - **Bulk edit changes up to 5,000 rows per save**; larger selections are saved in batches of 5,000, each all-or-nothing.

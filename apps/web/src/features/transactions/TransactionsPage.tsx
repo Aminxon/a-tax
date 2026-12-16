@@ -36,6 +36,7 @@ import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Cell, groupCategories, label, TYPE_LABEL, type Lookups } from './cells'
+import { DateRange, ExportSelected, isQuick, MultiPick, useMoveRows } from './Toolbar'
 
 const CHECK_W = 40
 const ROW_H = 36
@@ -175,7 +176,10 @@ export function TransactionsPage() {
   // ---- pinned cell styles
   const cellStyle = (col: Column<GridRow>, header = false): CSSProperties => {
     const pin = col.getIsPinned()
-    const base: CSSProperties = { width: col.getSize(), minWidth: col.getSize(), maxWidth: col.getSize() }
+    // Description takes up any spare width, so the grid always fills the window like a spreadsheet.
+    const base: CSSProperties = col.id === 'description' && !pin
+      ? { width: col.getSize(), minWidth: col.getSize(), flex: '1 0 auto' }
+      : { width: col.getSize(), minWidth: col.getSize(), maxWidth: col.getSize() }
     if (pin === 'left') return { ...base, position: 'sticky', left: CHECK_W + col.getStart('left'), zIndex: header ? 3 : 1 }
     if (pin === 'right') return { ...base, position: 'sticky', right: col.getAfter('right'), zIndex: header ? 3 : 1 }
     return base
@@ -215,14 +219,23 @@ export function TransactionsPage() {
 
       {/* toolbar */}
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <div className="relative w-full sm:w-72">
+        <div className="relative w-full sm:w-64">
           <Search className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
           <Input value={searchText} onChange={(e) => setSearchText(e.target.value)} placeholder="Search merchant, description, notes, tags" className="pl-8" aria-label="Search" />
         </div>
+        <DateRange filters={layout.filters} onChange={(from, to) => patchLayout({ filters: [
+          ...layout.filters.filter((f) => !(f.col === 'txn_date' && (f.op === 'gte' || f.op === 'lte'))),
+          ...(from ? [{ col: 'txn_date' as ColumnId, op: 'gte' as FilterOp, value: from }] : []),
+          ...(to ? [{ col: 'txn_date' as ColumnId, op: 'lte' as FilterOp, value: to }] : []),
+        ] })} />
+        <MultiPick kind="folder" filters={layout.filters} options={optionsFor('folder_id', lk) ?? []}
+          onChange={(f) => patchLayout({ filters: [...layout.filters.filter((x) => !(x.col === 'folder_id' && isQuick(x))), ...(f ? [f] : [])] })} />
+        <MultiPick kind="account" filters={layout.filters} options={(optionsFor('account_id', lk) ?? []).sort((a, b) => a.label.localeCompare(b.label))}
+          onChange={(f) => patchLayout({ filters: [...layout.filters.filter((x) => !(x.col === 'account_id' && isQuick(x))), ...(f ? [f] : [])] })} />
         <AddFilter lk={lk} onAdd={(f) => patchLayout({ filters: [...layout.filters, f] })} />
         <GroupMenu value={layout.groupBy} onChange={(g) => { setExpanded({}); patchLayout({ groupBy: g }) }} />
         <ColumnsMenu layout={layout} onChange={patchLayout} />
-        {layout.filters.map((f, i) => (
+        {layout.filters.map((f, i) => isQuick(f) ? null : (
           <span key={i} className="inline-flex h-8 items-center gap-1 rounded-full border bg-muted/40 pr-1 pl-3 text-xs">
             {describeFilter(f, lk)}
             <button aria-label="Remove filter" className="rounded-full p-1 hover:bg-accent" onClick={() => patchLayout({ filters: layout.filters.filter((_, j) => j !== i) })}><X className="size-3" /></button>
@@ -242,11 +255,11 @@ export function TransactionsPage() {
           <ServerGroups source={source} col={layout.groupBy} lk={lk} onPick={(key) => patchLayout({ groupBy: null, filters: [...layout.filters, { col: layout.groupBy!, op: key === null ? 'is_null' : 'eq', value: key }] })} />
         ) : (
           <div ref={scroller} role="grid" aria-rowcount={count} aria-label="Transactions"
-            className="relative overflow-auto rounded-lg border" style={{ height: 'max(420px, calc(100svh - 330px))' }}>
+            className="relative overflow-auto rounded-lg border" style={{ height: 'max(420px, calc(100svh - 270px))' }}>
             <div style={{ width: totalWidth, minWidth: '100%' }}>
               {/* header */}
-              <div role="row" className="sticky top-0 z-10 flex border-b bg-background text-xs font-medium text-muted-foreground" style={{ height: ROW_H }}>
-                <div className="sticky left-0 z-[4] flex items-center justify-center bg-background" style={{ width: CHECK_W, minWidth: CHECK_W }}>
+              <div role="row" className="sticky top-0 z-10 flex border-b bg-background text-xs font-medium text-muted-foreground" style={{ height: ROW_H, width: totalWidth, minWidth: '100%' }}>
+                <div className="sticky left-0 z-[4] flex items-center justify-center border-r border-border/50 bg-muted/40" style={{ width: CHECK_W, minWidth: CHECK_W }}>
                   <Check checked={allSelected || (count > 0 && selected.size >= count)} partial={!allSelected && selected.size > 0}
                     label="Select every row" onChange={() => { if (allSelected || selected.size) { setAllSelected(false); setSelected(new Set()) } else setAllSelected(true) }} />
                 </div>
@@ -258,7 +271,7 @@ export function TransactionsPage() {
                     <div key={id} role="columnheader" style={cellStyle(col, true)} draggable
                       onDragStart={() => { dragCol.current = id }} onDragOver={(e) => e.preventDefault()} onDrop={() => dropOn(id)}
                       aria-sort={s ? (s.desc ? 'descending' : 'ascending') : 'none'}
-                      className={cn('group relative flex items-center gap-1 bg-background px-2', colSelected && 'bg-primary/10 text-foreground', COLUMN[id].kind === 'money' && 'justify-end')}>
+                      className={cn('group relative flex items-center gap-1 border-r border-border/50 bg-muted/40 px-2', colSelected && 'bg-primary/10 text-foreground', COLUMN[id].kind === 'money' && 'justify-end')}>
                       <GripVertical className="size-3 shrink-0 cursor-grab opacity-0 group-hover:opacity-40" />
                       <button className="min-w-0 truncate text-left hover:text-foreground" title="Sort (shift-click to add)"
                         onClick={(e) => setSort(id, s ? (s.desc ? null : true) : false, e.shiftKey)}>{COLUMN[id].label}</button>
@@ -290,14 +303,14 @@ export function TransactionsPage() {
                     const isSel = r ? allSelected || selected.has(r.id) : false
                     return (
                       <div key={r?.id ?? `p${vi.index}`} role="row" aria-rowindex={vi.index + 2} aria-selected={isSel}
-                        className={cn('absolute left-0 flex border-b text-sm', isSel ? 'bg-primary/5' : 'bg-background hover:bg-muted/40', trow && trow.depth > 0 && 'bg-muted/10')}
+                        className={cn('absolute left-0 flex border-b border-border/60 text-sm', isSel ? 'bg-primary/5' : vi.index % 2 ? 'bg-muted/15 hover:bg-muted/40' : 'bg-background hover:bg-muted/40', trow && trow.depth > 0 && 'bg-muted/10')}
                         style={{ top: vi.start, height: ROW_H, width: totalWidth, minWidth: '100%' }}>
                         <div className={cn('sticky left-0 z-[2] flex items-center justify-center', isSel ? 'bg-primary/5' : 'bg-inherit')} style={{ width: CHECK_W, minWidth: CHECK_W }}>
                           {r && <Check checked={isSel} label="Select row" onChange={(shift) => toggleRow(r.id, vi.index, shift)} />}
                         </div>
                         {leafColumns.map((col) => (
                           <div key={col.id} role="gridcell" style={cellStyle(col)}
-                            className={cn('flex items-center overflow-hidden bg-inherit px-2', col.getIsPinned() && 'bg-background', selCols.has(col.id as ColumnId) && 'bg-primary/5')}>
+                            className={cn('flex items-center overflow-hidden border-r border-border/40 bg-inherit px-2 tabular-nums', col.getIsPinned() && 'bg-background', selCols.has(col.id as ColumnId) && 'bg-primary/5')}>
                             {r ? <Cell col={col.id as ColumnId} row={r} lk={lk} canEdit={canEditRow(r)} onSave={save(r.id)} onReceipt={source.refresh} />
                               : <Skeleton className="h-4 w-full" />}
                           </div>
@@ -409,6 +422,7 @@ function SelectionBar({ source, spec, hh, lk, count, allSelected, selected, cols
       {stats.error ? <span className="text-destructive">{readableError(stats.error)}</span>
         : (stats.data ?? []).map((s) => <StatGroup key={s.col} s={s} lk={lk} />)}
       <div className="ml-auto flex items-center gap-2">
+        <ExportSelected hh={hh} source={source} spec={spec} ids={ids} count={count} lk={lk} />
         {count > 0 && canEdit && <BulkEdit source={source} spec={spec} hh={hh} lk={lk} ids={ids} count={count} onDone={onClear} />}
         {(count > 0 || cols.size > 0) && <Button variant="ghost" size="sm" onClick={onClear}>Clear selection</Button>}
       </div>
@@ -432,6 +446,9 @@ function StatGroup({ s, lk }: { s: ColumnStats; lk: Lookups }) {
 
 function BulkEdit({ source, spec, hh, lk, ids, count, onDone }: { source: GridSource; spec: GridSpec; hh: string; lk: Lookups; ids: string[] | null; count: number; onDone: () => void }) {
   const bulk = useBulkEdit(() => { source.refresh(); onDone() })
+  const move = useMoveRows(() => { source.refresh(); onDone() })
+  const targetIds = async () => ids ?? (source.rows ? source.rows.map((r) => r.id) : await allIds(hh, spec, source.total))
+  const folderOptions = optionsFor('folder_id', lk) ?? []
   const [tag, setTag] = useState('')
   const [tagOpen, setTagOpen] = useState(false)
   const apply = async (patch: BulkPatch, what: string) => {
@@ -453,6 +470,11 @@ function BulkEdit({ source, spec, hh, lk, ids, count, onDone }: { source: GridSo
               {cats.map((c) => <DropdownMenuItem key={c.id} onSelect={() => void apply({ category_id: c.id }, `Category set to ${c.name}`)}>{c.name}</DropdownMenuItem>)}
             </div>
           ))}
+          <DropdownMenuSeparator />
+          <DropdownMenuLabel>Folder</DropdownMenuLabel>
+          {folderOptions.map((f) => <DropdownMenuItem key={f.value} onSelect={() => void move(targetIds, f.value, 'move', `Moved to ${f.label}`)}>Move to {f.label}</DropdownMenuItem>)}
+          <DropdownMenuItem onSelect={() => void move(targetIds, null, 'none', 'Removed from folder')}>Remove from folder</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => void move(targetIds, null, 'statement', 'Back in their statement’s folder')}>Use their statement’s folder</DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => setTagOpen(true)}><Plus /> Add a tag…</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => void apply({ tax_deductible: true }, 'Marked tax-deductible')}>Mark tax-deductible</DropdownMenuItem>

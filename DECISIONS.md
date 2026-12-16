@@ -62,6 +62,8 @@ Choices made where the brief left room, newest last. Each one can be revisited.
 | 56 | 2026-12-15 | Dashboard totals are computed by the database over every visible row (same filters as reports: no transfers, no duplicates) | Same numbers as a report for the same month, with no row limit and nothing loaded into the browser. |
 | 57 | 2026-12-15 | Every screen is loaded on first use; React and Supabase are separate long-cached files | Sign-in and the dashboard load fast; a new release doesn't make people download the libraries again. |
 | 58 | 2026-12-15 | CI runs every test except the browser journey on each push; the browser journey runs by hand against a deployed test site | The journey needs real email confirmation and two-step sign-in, which only a live project has. |
+| 59 | 2026-12-16 | $0.00 statement lines are stored like any other row | Leaving them out breaks the row-count check against the bank, and refusing them stopped whole statements from loading. |
+| 60 | 2026-12-16 | A transaction can be filed in a different folder from its statement; access still follows the statement | People sort a mixed statement (business and personal) without changing who can see what. One rule for access is easier to keep safe. |
 
 ## Completeness checks (decision 4)
 

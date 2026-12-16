@@ -133,3 +133,30 @@ describe('deleted households', () => {
     expect(await count('select count(*) from public.transactions where household_id = $1', [hh])).toBe(0)
   })
 })
+
+describe('zero-dollar rows and per-row folders', () => {
+  it('stores $0.00 lines and moves rows between folders', async () => {
+    const hh = await household(owner, 'Rows', [[member, 'viewer']])
+    const r = await asCommit(pool, owner, async (c) => (await c.query('select * from public.begin_upload($1,$2,null,$3,1000,$4)', [hh, m[`Rows:${owner.email}`], 'z.pdf', sha(99)])).rows[0])
+    await asCommit(pool, owner, (c) => c.query(`insert into storage.objects (bucket_id, name, owner, metadata) values ('statements', $1, $2, $3)`, [r.storage_path, owner.id, { size: 1000 }]))
+    await asCommit(pool, owner, (c) => c.query('select public.finish_upload($1)', [r.statement_id]))
+    const row = (n: number, cents: number) => ({ date: '2026-03-02', postedDate: '2026-03-02', amountCents: cents, type: 'debit', descriptionRaw: `Z ${n}`, description: `Z ${n}`,
+      merchant: null, mcc: null, section: 'S', group: null, sourcePage: 1, lineIds: [`1:${n}`], confidence: 1, checkNumber: null })
+    await asService(pool, (c) => c.query('select * from public.save_parse_result($1, $2)', [r.statement_id, {
+      bank: 'bofa', accountType: 'checking', last4: '9999', periodStart: '2026-03-01', periodEnd: '2026-03-31', parser: 'bofa-v1',
+      printed: { openingCents: 0, closingCents: -500 }, leftovers: [], complete: true, checks: [],
+      transactions: [row(0, -500), row(1, 0)],
+    }]))
+    expect(await count('select count(*) from public.transactions where statement_id = $1', [r.statement_id])).toBe(2)
+
+    const folder = await asCommit(pool, owner, async (c) => (await c.query('select public.create_folder($1,$2,null) id', [hh, 'Fuel'])).rows[0].id as string)
+    const ids = (await pool.query('select id from public.transactions where statement_id = $1 order by seq', [r.statement_id])).rows.map((x) => x.id)
+    await expect(asCommit(pool, member, (c) => c.query('select public.set_transactions_folder($1,$2,$3)', [ids, folder, 'move']))).rejects.toThrow(/can’t/)
+    await asCommit(pool, owner, (c) => c.query('select public.set_transactions_folder($1,$2,$3)', [[ids[0]], folder, 'move']))
+    const folders = async () => (await pool.query('select folder_id from public.transaction_rows where statement_id = $1 order by seq', [r.statement_id])).rows.map((x) => x.folder_id)
+    expect(await folders()).toEqual([folder, null])
+    await asCommit(pool, owner, (c) => c.query('select public.set_transactions_folder($1,null,$2)', [[ids[0]], 'statement']))
+    expect(await folders()).toEqual([null, null])
+    expect(await count(`select count(*) from public.activity_log where household_id = $1 and action like 'transactions.%'`, [hh])).toBe(2)
+  })
+})

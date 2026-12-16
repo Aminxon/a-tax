@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useState } from 'react'
 import { Loader2 } from 'lucide-react'
-import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { LayoutDashboard, Table2, FolderTree, BarChart3, Users, Settings, Upload, FileText, PanelRight, Moon, Sun, Monitor, LogOut, ChevronsUpDown, Plus, Check, Menu } from 'lucide-react'
 import { useAuth } from './auth'
 import { useHousehold } from './household'
@@ -113,10 +113,16 @@ function UserMenu() {
 
 export function AppLayout() {
   const desktop = useMediaQuery('(min-width: 1024px)')
-  const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem('atax-activity') !== 'closed')
+  // Spreadsheet pages use the full width, with the activity panel closed unless the person opens it there.
+  const wide = useLocation().pathname.startsWith('/transactions')
+  const [panelNormal, setPanelNormal] = useState(() => localStorage.getItem('atax-activity') !== 'closed')
+  const [panelWide, setPanelWide] = useState(() => localStorage.getItem('atax-activity-wide') === 'open')
+  const panelOpen = wide ? panelWide : panelNormal
+  const setPanelOpen = (f: (o: boolean) => boolean) => (wide ? setPanelWide(f) : setPanelNormal(f))
+  useEffect(() => { localStorage.setItem('atax-activity-wide', panelWide ? 'open' : 'closed') }, [panelWide])
   const [mobileNav, setMobileNav] = useState(false)
   const [mobilePanel, setMobilePanel] = useState(false)
-  useEffect(() => { localStorage.setItem('atax-activity', panelOpen ? 'open' : 'closed') }, [panelOpen])
+  useEffect(() => { localStorage.setItem('atax-activity', panelNormal ? 'open' : 'closed') }, [panelNormal])
 
   return (
     <UploadProvider>
@@ -131,7 +137,7 @@ export function AppLayout() {
           <UserMenu />
         </header>
         <main className="flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-8"><Suspense fallback={<div className="flex justify-center py-24"><Loader2 className="size-5 animate-spin text-muted-foreground" aria-label="Loading" /></div>}><Outlet /></Suspense></div>
+          <div className={cn('mx-auto w-full px-4 sm:px-8', wide ? 'max-w-none py-6' : 'max-w-4xl py-8')}><Suspense fallback={<div className="flex justify-center py-24"><Loader2 className="size-5 animate-spin text-muted-foreground" aria-label="Loading" /></div>}><Outlet /></Suspense></div>
         </main>
       </div>
       {desktop && panelOpen && <aside className="w-80 shrink-0 border-l xl:w-96" aria-label="Activity log"><ActivityFeed /></aside>}
