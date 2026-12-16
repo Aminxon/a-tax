@@ -70,6 +70,8 @@ Anything starting with `VITE_` ends up in the browser. Never put a secret in a `
 
 Run the newest `supabase/setup.sql` in the SQL Editor again. It's written to be safe to re-run: it only adds what's missing and replaces functions and policies with their new versions. Your data is untouched.
 
+If the SQL Editor says the snippet is too large to save, run only the newest files from `supabase/migrations/` (the ones added since your last update), oldest first. Each is small and also safe to re-run.
+
 ## 4. Custom domain
 
 Netlify → **Domain management → Add a domain**, follow the DNS steps; HTTPS is automatic. Then update `VITE_APP_URL`, the Supabase **Site URL** and **Redirect URLs** to the new domain, and redeploy.
