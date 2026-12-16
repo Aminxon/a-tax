@@ -39,6 +39,10 @@ function tokens(line: TextItem[]): Token[] {
   for (let i = out.length - 1; i > 0; i--) {
     if (/^(CR|DR)$/i.test(out[i].str) && AMOUNT.test(out[i - 1].str)) { out[i - 1] = { ...out[i - 1], str: `${out[i - 1].str} ${out[i].str}`, right: out[i].right }; out.splice(i, 1) }
   }
+  // "- 10,000.00": a minus sign printed apart from its amount
+  for (let i = out.length - 2; i >= 0; i--) {
+    if (/^[-–]$/.test(out[i].str) && AMOUNT.test(out[i + 1].str) && !out[i + 1].str.startsWith('-')) { out[i] = { ...out[i + 1], str: `-${out[i + 1].str}`, x: out[i].x }; out.splice(i + 1, 1) }
+  }
   return out
 }
 
@@ -83,8 +87,11 @@ export function parseGeneric(pages: ExtractedPage[]): ParsedStatement | null {
     openingCents: null, closingCents: null, creditsCents: null, debitsCents: null, checksCents: null, feesCents: null,
     creditCount: null, debitCount: null, sectionTotals: [], subtotals: [], dailyBalances: [],
   }
-  const open = all.match(/(?:Beginning|Opening|Previous|Starting)\s+Balance\b[^\n]{0,40}?(-?\$?-?[\d,]+\.\d{2})/i)
-  const close = all.match(/(?:Ending|Closing|New)\s+Balance\b[^\n]{0,40}?(-?\$?-?[\d,]+\.\d{2})/i)
+  // dot leaders ("New Balance Total ........ $9,298.86") can be long; a card's balances are Previous/New
+  // Balance (a rewards "Ending Balance" further down is not the account's)
+  const BAL = String.raw`\s+Balance\b(?: Total)?(?:\s*\.{2,}\s*|[^\n]{0,40}?)(-?\$?-?[\d,]+\.\d{2})`
+  const open = (card && all.match(new RegExp('Previous' + BAL, 'i'))) || all.match(new RegExp('(?:Beginning|Opening|Previous|Starting)' + BAL, 'i'))
+  const close = (card && all.match(new RegExp('New' + BAL, 'i'))) || all.match(new RegExp('(?:Ending|Closing|New)' + BAL, 'i'))
   if (open) printed.openingCents = flip(toCents(open[1]) ?? 0)
   if (close) printed.closingCents = flip(toCents(close[1]) ?? 0)
 

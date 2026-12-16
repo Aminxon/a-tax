@@ -1,3 +1,4 @@
+import { parseBofaCard } from './bofa-card'
 import { lineText, toLines, type ExtractedPage, type TextItem } from '../lines'
 import { detectStatement } from '../detect'
 import { AMOUNT_AT_END, longDate, shortDate, toCents } from '../money'
@@ -235,4 +236,10 @@ export function parseBofa(pages: ExtractedPage[]): ParsedStatement | null {
   }
 }
 
-export const bofa: BankParser = { id: 'bofa', parse: parseBofa }
+export const bofa: BankParser = {
+  id: 'bofa',
+  parse: (pages) => {
+    const checking = parseBofa(pages)
+    return checking && checking.transactions.length ? checking : parseBofaCard(pages)
+  },
+}
