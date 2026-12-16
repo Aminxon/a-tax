@@ -60,7 +60,7 @@ In Netlify: **Add new project → Import an existing project → GitHub → `a-t
 | `EMAIL_FROM` | Invites and report emails, e.g. `A Tax <reports@yourdomain.com>` | No |
 | `SUPABASE_SERVICE_ROLE_KEY` | Background worker (reads uploaded PDFs), daily trash purge (deletes files older than 30 days, and households 30 days after their owner deleted them) and account deletion. Supabase → Project Settings → API Keys → **secret / service_role** | **Yes**, Netlify only, never `VITE_` |
 | `ANTHROPIC_API_KEY` | Background worker's AI reader, used only for layouts no built-in reader knows. Optional: without it those statements stop at Needs review with their pages stored. Create one at console.anthropic.com → API Keys | **Yes**, Netlify only |
-| `SUPABASE_DB_URL` | Background worker, sweeper, daily trash purge, account deletion, read-only report links and monthly report emails. Supabase → **Connect** → Transaction pooler URI (port 6543), with your database password filled in | **Yes**, Netlify only |
+| `SUPABASE_DB_URL` | Background worker, sweeper, daily trash purge, account deletion, read-only report links and monthly report emails. Supabase → **Connect** → Transaction pooler URI (port 6543, user `postgres.<project-ref>`, host `…pooler.supabase.com`), with your database password filled in. Use a password of letters and digits only; symbols must otherwise be URL-encoded. A wrong value shows as "password authentication failed" in the sweep-jobs log | **Yes**, Netlify only |
 
 Anything starting with `VITE_` ends up in the browser. Never put a secret in a `VITE_` variable.
 
