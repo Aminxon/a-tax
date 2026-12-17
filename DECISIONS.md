@@ -65,6 +65,9 @@ Choices made where the brief left room, newest last. Each one can be revisited.
 | 59 | 2026-12-16 | $0.00 statement lines are stored like any other row | Leaving them out breaks the row-count check against the bank, and refusing them stopped whole statements from loading. |
 | 60 | 2026-12-16 | A transaction can be filed in a different folder from its statement; access still follows the statement | People sort a mixed statement (business and personal) without changing who can see what. One rule for access is easier to keep safe. |
 | 61 | 2026-12-16 | Card rows take their sign from the printed amount, flipped to the cardholder's side, never from the section they sit in | A payment printed "- 10,000.00" is money in even if the layout changes; a refund among purchases still comes out positive. |
+| 62 | 2026-12-17 | Viewers read every statement, transaction, folder and saved report in their household, and can export; they change nothing | A viewer is usually the family's accountant, who needs the whole picture. Members keep folder-based access. |
+| 63 | 2026-12-17 | Visited pages stay mounted (hidden) instead of being rebuilt | Filters, search, selection, open groups and scroll survive switching tabs without saving each page's state separately. |
+| 64 | 2026-12-17 | Only owners and admins add categories | Categories drive every report and the accountant's Schedule C; one set, kept tidy by the people who run the household. |
 
 ## Completeness checks (decision 4)
 

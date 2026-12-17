@@ -84,7 +84,10 @@ Every table carries `household_id` and has row-level security forced on. Money i
 | Transfer ownership, delete household | ✓ with MFA | | | |
 | Rename household | ✓ | ✓ | | |
 | See the whole activity log | ✓ | ✓ | own entries | own entries |
+| See statements, transactions, folders and saved reports | ✓ all | ✓ all | own and shared folders | ✓ all, read-only |
+| Export transactions and reports (Excel, CSV, PDF) | ✓ | ✓ | ✓ what they see | ✓ |
 | Upload, edit and categorize transactions | ✓ | ✓ | ✓ own and shared folders | |
+| Add, rename and archive categories | ✓ | ✓ | | |
 | Share reports with the household, make read-only links, schedule emails | ✓ | ✓ | | |
 | Download everything (zip) | ✓ | | | |
 | Delete their own account | ✓ after handing over ownership | ✓ | ✓ | ✓ |

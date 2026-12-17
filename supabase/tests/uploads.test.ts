@@ -86,7 +86,7 @@ describe('storage', () => {
   })
   it('stored files are readable only by people who can see the statement', async () => {
     const s = await upload(member, 63)
-    for (const [u, n] of [[member, 1], [owner, 1], [admin, 1], [member2, 0], [viewer, 0], [other, 0]] as const) {
+    for (const [u, n] of [[member, 1], [owner, 1], [admin, 1], [member2, 0], [viewer, 1], [other, 0]] as const) {
       await as(pool, u, async (c) => expect(await count(c, 'select 1 from storage.objects where name = $1', [s.path]), u.email).toBe(n))
     }
   })
@@ -110,7 +110,7 @@ describe('duplicates and resume', () => {
 })
 
 describe('visibility', () => {
-  it('owners and admins see all statements; members see their own; viewers and outsiders see none', async () => {
+  it('owners, admins and viewers see all statements; members see their own; outsiders see none', async () => {
     const mine = await upload(member, 80)
     const theirs = await upload(member2, 81)
     await as(pool, member, async (c) => {
@@ -119,7 +119,8 @@ describe('visibility', () => {
       expect(await count(c, 'select 1 from public.parse_jobs where statement_id = $1', [theirs.id])).toBe(0)
     })
     for (const u of [owner, admin]) await as(pool, u, async (c) => expect(await count(c, 'select 1 from public.statements where id = any($1)', [[mine.id, theirs.id]])).toBe(2))
-    for (const u of [viewer, other]) await as(pool, u, async (c) => expect(await count(c, 'select 1 from public.statements where household_id = $1', [hh])).toBe(0))
+    await as(pool, viewer, async (c) => expect(await count(c, 'select 1 from public.statements where id = any($1)', [[mine.id, theirs.id]])).toBe(2))
+    await as(pool, other, async (c) => expect(await count(c, 'select 1 from public.statements where household_id = $1', [hh])).toBe(0))
   })
   it('nobody can write statements or jobs directly', async () => {
     await as(pool, owner, async (c) => {

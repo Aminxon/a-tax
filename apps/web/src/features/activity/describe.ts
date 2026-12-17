@@ -3,6 +3,9 @@ import { ROLE_LABEL, type Role } from '@/lib/types'
 
 const VERBS: Record<string, string> = {
   'auth.login': 'signed in',
+  'transactions.moved': 'moved transactions to',
+  'transactions.unfiled': 'moved transactions to',
+  'transactions.refiled': 'moved transactions back to',
   'household.created': 'created the household',
   'household.updated': 'updated the household',
   'household.deleted': 'deleted the household',
@@ -77,8 +80,13 @@ export function describe(e: ActivityEntry) {
 
 const FIELD: Record<string, string> = { txn_date: 'Date', amount_cents: 'Amount', type: 'Type', description: 'Description', merchant: 'Merchant', category_id: 'Category', notes: 'Notes', tags: 'Tags', tax_deductible: 'Tax-deductible', business_use: 'Business / personal', reimbursable: 'Reimbursable', receipt_path: 'Receipt', duplicate_of: 'Duplicate of', status: 'Status', status_reason: 'Reason', folder_id: 'Folder', owner_member_id: 'Member', file_name: 'File', parent_id: 'Parent folder', access: 'Access', who: 'Who', full_name: 'Name', phone: 'Phone', timezone: 'Time zone', currency: 'Currency', default_currency: 'Currency', name: 'Name', role: 'Role', display_name: 'Display name', onboarded_at: 'Onboarded', email: 'Email', deleted_at: 'Deleted', revoked_at: 'Revoked', accepted_at: 'Accepted', expires_at: 'Expires', last_sent_at: 'Last sent', send_count: 'Times sent', format: 'Format', rows: 'Rows', from: 'From', to: 'To', recipients: 'Recipients', day_of_month: 'Day of month', active: 'On', error: 'Error' }
 
+// Names for ids that show up in before/after values; the activity panel fills these in.
+const NAMES: Record<string, Map<string, string>> = { category_id: new Map(), folder_id: new Map() }
+export function setActivityNames(key: 'category_id' | 'folder_id', names: Map<string, string>) { NAMES[key] = names }
+
 export function fmtValue(k: string, v: unknown): string {
   if (v === null || v === undefined || v === '') return '—'
+  if (typeof v === 'string' && NAMES[k]?.has(v)) return NAMES[k].get(v)!
   if (k === 'role' && typeof v === 'string') return ROLE_LABEL[v as Role] ?? v
   if (k === 'amount_cents' && typeof v === 'number') return (v / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' })
   if (k === 'access') return v === 'write' ? 'Can edit' : 'Can view'

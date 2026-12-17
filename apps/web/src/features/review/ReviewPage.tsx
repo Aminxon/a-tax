@@ -14,6 +14,7 @@ import {
   useRemoveTransaction, useStatement, useStatementTransactions, useUpdateTransaction, type TxnPatch,
 } from '@/lib/transactions'
 import { KIND_LABEL, STATUS_LABEL, money, parseMoney, type Category, type CategoryKind, type Statement, type Transaction, type TxnType } from '@/lib/types'
+import { canAddCategory, newCategory, NEW_CATEGORY } from '@/lib/newCategory'
 import { cn } from '@/lib/utils'
 import { statusVariant } from '@/features/statements/StatementsPage'
 import { Alert } from '@/components/ui/alert'
@@ -241,7 +242,7 @@ function BalanceStrip({ s, credits, debits, diff }: { s: Statement; credits: num
 function CategorySelect({ categories, value, onChange, disabled }: { categories: Category[]; value: string | null; onChange: (v: string) => void; disabled?: boolean }) {
   const groups = (['income', 'expense', 'transfer', 'personal'] as CategoryKind[]).map((k) => [k, categories.filter((c) => c.kind === k)] as const)
   return (
-    <Select value={value ?? NONE} onValueChange={onChange} disabled={disabled}>
+    <Select value={value ?? NONE} onValueChange={(v) => { if (v === NEW_CATEGORY) void newCategory().then((id) => { if (id) onChange(id) }); else onChange(v) }} disabled={disabled}>
       <SelectTrigger className="h-8 w-44 text-xs" aria-label="Category"><SelectValue /></SelectTrigger>
       <SelectContent className="max-h-80 overflow-y-auto">
         <SelectItem value={NONE} className="text-muted-foreground">No category</SelectItem>
@@ -251,6 +252,7 @@ function CategorySelect({ categories, value, onChange, disabled }: { categories:
             {list.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}{c.schedule_c_line ? <span className="ml-1 text-muted-foreground">· line {c.schedule_c_line}</span> : null}</SelectItem>)}
           </div>
         ))}
+        {canAddCategory() && <SelectItem value={NEW_CATEGORY}>+ New category…</SelectItem>}
       </SelectContent>
     </Select>
   )

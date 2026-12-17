@@ -113,12 +113,12 @@ describe('saving a parse', () => {
 describe('who sees transactions', () => {
   let st: string
   beforeAll(async () => { st = await upload(member2, 10); await save(st, result({ last4: '1111' })) })
-  it('the uploader, owners and admins see them; another member and viewers don’t (until folder sharing)', async () => {
+  it('the uploader, owners, admins and viewers see them; another member doesn’t (until folder sharing)', async () => {
     expect(await txns(member2, st)).toHaveLength(5)
     expect(await txns(owner, st)).toHaveLength(5)
     expect(await txns(admin, st)).toHaveLength(5)
     expect(await txns(member, st)).toHaveLength(0)
-    expect(await txns(viewer, st)).toHaveLength(0)
+    expect(await txns(viewer, st)).toHaveLength(5)
   })
   it('another household sees nothing: rows, accounts, rules or custom categories', async () => {
     expect(await txns(other, st)).toHaveLength(0)
@@ -223,5 +223,19 @@ describe('categories and rules', () => {
     await asCommit(pool, admin, (c) => c.query(`select public.create_category($1, 'Truck parts', 'expense', '21')`, [hh]))
     expect(await as(pool, other, async (c) => (await c.query(`select count(*)::int n from public.categories where name = 'Truck parts'`)).rows[0].n)).toBe(0)
     expect(await as(pool, viewer, async (c) => (await c.query(`select count(*)::int n from public.categories where name = 'Truck parts'`)).rows[0].n)).toBe(1)
+  })
+
+  it('owners and admins rename and archive their own categories; built-in ones and viewers can’t', async () => {
+    const id = (await pool.query(`select id from public.categories where household_id = $1 and name = 'Truck parts'`, [hh])).rows[0].id
+    await expect(asCommit(pool, admin, (c) => c.query(`select public.create_category($1, 'truck PARTS', 'expense')`, [hh]))).rejects.toThrow(/already a category/)
+    await expect(asCommit(pool, viewer, (c) => c.query(`select public.update_category($1, 'X', 'expense', null, false)`, [id]))).rejects.toThrow(/Only owners and admins/)
+    const sys = (await pool.query(`select id from public.categories where household_id is null limit 1`)).rows[0].id
+    await expect(asCommit(pool, owner, (c) => c.query(`select public.update_category($1, 'X', 'expense', null, false)`, [sys]))).rejects.toThrow(/Built-in/)
+    await asCommit(pool, owner, (c) => c.query(`select public.update_category($1, 'Truck repairs', 'expense', '21', true)`, [id]))
+    expect((await pool.query(`select name, archived from public.categories where id = $1`, [id])).rows[0]).toEqual({ name: 'Truck repairs', archived: true })
+    // adding the same name again brings the archived one back instead of making a second
+    const again = await asCommit(pool, admin, async (c) => (await c.query(`select public.create_category($1, 'Truck repairs', 'expense') id`, [hh])).rows[0].id)
+    expect(again).toBe(id)
+    expect((await pool.query(`select action from public.activity_log where object_id = $1 order by id`, [id])).rows.map((r) => r.action)).toEqual(['categories.created', 'categories.updated', 'categories.updated'])
   })
 })

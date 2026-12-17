@@ -31,6 +31,7 @@ const HouseholdSettings = lazy(() => import('@/features/settings/Settings').then
 const NewHousehold = lazy(() => import('@/features/settings/Settings').then((m) => ({ default: m.NewHousehold })))
 const ProfileSettings = lazy(() => import('@/features/settings/Settings').then((m) => ({ default: m.ProfileSettings })))
 const SecuritySettings = lazy(() => import('@/features/settings/Settings').then((m) => ({ default: m.SecuritySettings })))
+const CategorySettings = lazy(() => import('@/features/settings/Settings').then((m) => ({ default: m.CategorySettings })))
 
 export function FullPage({ children }: { children?: React.ReactNode }) {
   return <div className="flex min-h-svh items-center justify-center p-6">{children ?? <Loader2 className="size-5 animate-spin text-muted-foreground" aria-label="Loading" />}</div>
@@ -93,6 +94,7 @@ export function Router() {
             <Route path="/members" element={<MembersPage />} />
             <Route path="/settings" element={<ProfileSettings />} />
             <Route path="/settings/security" element={<SecuritySettings />} />
+            <Route path="/settings/categories" element={<CategorySettings />} />
             <Route path="/settings/household" element={<HouseholdSettings />} />
             <Route path="/households/new" element={<NewHousehold />} />
           </Route>

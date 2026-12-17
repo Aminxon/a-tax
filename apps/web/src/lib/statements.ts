@@ -50,7 +50,7 @@ export function useStatements(householdId?: string) {
   // live status: the worker's updates arrive through Realtime
   useEffect(() => {
     if (!householdId) return
-    const ch = supabase.channel(`statements:${householdId}`)
+    const ch = supabase.channel(`statements:${householdId}:${crypto.randomUUID()}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'statements', filter: `household_id=eq.${householdId}` }, (p) => {
         const row = p.new as Statement
         qc.setQueryData<Statement[]>(['statements', householdId], (old) => {

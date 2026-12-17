@@ -22,10 +22,11 @@ import { MfaChallenge, MfaEnroll } from '@/features/auth/Mfa'
 import { CURRENCIES } from '@/features/onboarding/Onboarding'
 import { exportHousehold, type ExportProgress } from '@/lib/exportAll'
 import { download } from '@/lib/reports'
+import { CategoriesSection } from './Categories'
 
 function Tabs() {
   const { canManage } = useRole()
-  const tabs = [['/settings', 'Profile'], ['/settings/security', 'Security'], ...(canManage ? [['/settings/household', 'Household']] : [])]
+  const tabs = [['/settings', 'Profile'], ['/settings/security', 'Security'], ['/settings/categories', 'Categories'], ...(canManage ? [['/settings/household', 'Household']] : [])]
   return (
     <nav className="mb-8 flex gap-1 border-b" aria-label="Settings">
       {tabs.map(([to, label]) => (
@@ -297,5 +298,15 @@ function DeleteAccountDialog({ open, onOpenChange }: { open: boolean; onOpenChan
         )}
       </DialogContent>
     </Dialog>
+  )
+}
+
+export function CategorySettings() {
+  return (
+    <>
+      <PageHeader title="Settings" />
+      <Tabs />
+      <CategoriesSection />
+    </>
   )
 }

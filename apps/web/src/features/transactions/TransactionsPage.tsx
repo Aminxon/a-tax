@@ -37,6 +37,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Cell, groupCategories, label, TYPE_LABEL, type Lookups } from './cells'
 import { DateRange, ExportSelected, isQuick, MultiPick, useMoveRows } from './Toolbar'
+import { canAddCategory, newCategory } from '@/lib/newCategory'
 
 const CHECK_W = 40
 const ROW_H = 36
@@ -470,6 +471,7 @@ function BulkEdit({ source, spec, hh, lk, ids, count, onDone }: { source: GridSo
               {cats.map((c) => <DropdownMenuItem key={c.id} onSelect={() => void apply({ category_id: c.id }, `Category set to ${c.name}`)}>{c.name}</DropdownMenuItem>)}
             </div>
           ))}
+          {canAddCategory() && <DropdownMenuItem onSelect={() => void newCategory().then((id) => { if (id) void apply({ category_id: id }, 'Category set') })}><Plus /> New category…</DropdownMenuItem>}
           <DropdownMenuSeparator />
           <DropdownMenuLabel>Folder</DropdownMenuLabel>
           {folderOptions.map((f) => <DropdownMenuItem key={f.value} onSelect={() => void move(targetIds, f.value, 'move', `Moved to ${f.label}`)}>Move to {f.label}</DropdownMenuItem>)}

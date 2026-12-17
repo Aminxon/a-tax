@@ -4,6 +4,7 @@ import { Paperclip, Check, X, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { readableError } from '@/lib/errors'
 import { money, type Category } from '@/lib/types'
+import { canAddCategory, newCategory, NEW_CATEGORY } from '@/lib/newCategory'
 import { value, type ColumnId, type GridRow } from '@/lib/grid'
 import { attachReceipt, openReceipt, removeReceipt, type RowPatch } from '@/lib/gridData'
 import { cn } from '@/lib/utils'
@@ -117,12 +118,16 @@ export function CategoryEditor({ row, lk, onSave }: { row: Pick<GridRow, 'catego
   const [saving, run] = useSaving()
   return (
     <select value={row.category_id ?? ''} disabled={saving} aria-label="Category"
-      onChange={(e) => void run(onSave(e.target.value || null))}
+      onChange={(e) => {
+        if (e.target.value === NEW_CATEGORY) { e.target.value = row.category_id ?? ''; void newCategory().then((id) => { if (id) void run(onSave(id)) }); return }
+        void run(onSave(e.target.value || null))
+      }}
       className={cn('h-7 w-full truncate rounded border-transparent bg-transparent text-sm hover:border-input focus:border-input', !row.category_id && 'text-muted-foreground')}>
       <option value="">Uncategorized</option>
       {groupCategories(lk.categories).map(([kind, cats]) => (
         <optgroup key={kind} label={kind}>{cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</optgroup>
       ))}
+      {canAddCategory() && <option value={NEW_CATEGORY}>+ New category…</option>}
     </select>
   )
 }

@@ -82,7 +82,7 @@ describe('report filters', () => {
 
   it('never shows rows the person can’t see, and never another household', async () => {
     expect((await page(member, {})).every((r) => r.statement_id === sMember)).toBe(true)
-    expect(await page(viewer, {})).toHaveLength(0)
+    expect((await page(viewer, {})).length).toBe((await page(owner, {})).length)
     expect((await q(owner, 'select * from public.report_page($1, $2, null, null, 0, 1000)', [hhB, {}]))).toHaveLength(0)
     expect((await page(owner, {})).some((r) => r.statement_id === sOther)).toBe(false)
   })
@@ -103,11 +103,13 @@ describe('report filters', () => {
 })
 
 describe('saved and shared reports', () => {
-  it('members save their own reports but can’t share them; viewers can’t save', async () => {
+  it('members save their own reports but can’t share them; viewers open them but can’t save', async () => {
     const id = await newReport(member, 'My spending', { flow: 'expenses' })
     expect(await q(owner, 'select id from public.reports where id = $1', [id])).toHaveLength(1)
     expect(await q(admin, 'select id from public.reports where id = $1', [id])).toHaveLength(1)
-    expect(await q(viewer, 'select id from public.reports where id = $1', [id])).toHaveLength(0)
+    expect(await q(viewer, 'select id from public.reports where id = $1', [id])).toHaveLength(1)
+    await expect(newReport(viewer, 'Viewer try', {})).rejects.toThrow(/row-level security/)
+    await expect(run(viewer, 'update public.reports set name = $2 where id = $1 returning id', [id, 'x'])).resolves.toHaveLength(0)
     await expect(newReport(member, 'Shared try', {}, true)).rejects.toThrow(/row-level security/)
     await expect(run(member, 'update public.reports set shared = true where id = $1', [id])).rejects.toThrow(/row-level security/)
     await expect(newReport(viewer, 'Viewer report')).rejects.toThrow(/row-level security/)
@@ -136,8 +138,8 @@ describe('saved and shared reports', () => {
   it('a shared report stops being shared when its creator is no longer an owner or admin', async () => {
     const id = await newReport(admin, 'Temp shared', {}, true)
     await pool.query(`update public.household_members set role = 'member' where id = $1`, [m[admin.email]])
-    expect(await q(viewer, 'select id from public.reports where id = $1', [id])).toHaveLength(0)
-    await expect(q(viewer, 'select * from public.shared_report_page($1, null, null, 0, 10)', [id])).rejects.toThrow(/not found/)
+    expect(await q(member, 'select id from public.reports where id = $1', [id])).toHaveLength(0)
+    await expect(q(member, 'select * from public.shared_report_page($1, null, null, 0, 10)', [id])).rejects.toThrow(/not found/)
     await pool.query(`update public.household_members set role = 'admin' where id = $1`, [m[admin.email]])
   })
 

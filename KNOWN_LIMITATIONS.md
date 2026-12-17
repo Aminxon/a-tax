@@ -4,6 +4,9 @@
 - **Supabase's built-in email sends only a few messages per hour.** Fine for a test with 2–3 people. Set up custom SMTP (DEPLOY.md step 1.7) before inviting the family.
 - **Invite emails need the Netlify function.** A drag-and-drop deploy can't run it; the app then shows a link to copy instead.
 - **Changing your sign-in email** isn't in the UI yet.
+- **Viewers (accountants) see everything in the household, read-only; members still see only their own statements and folders shared with them.** To keep something from a viewer, don't invite them to that household.
+- **Built-in categories can't be renamed or archived**; add your own next to them instead.
+- **Pages stay open in the background after you visit them** (up to 10), so they're as you left them. A full page reload starts them fresh.
 - **Activity for members/viewers** shows their own actions, changes made to them, and changes to folders, statements and transactions they can see.
 - **The first visit downloads about 250 KB** (gzipped, CSS included), mostly React and the Supabase client; each screen loads the first time it's opened. The PDF viewer and Excel/PDF writers (about 140 KB each) load only when used.
 - **Undo** covers profile edits, household renames and role changes made in the last 7 days. More object types follow as they're built.

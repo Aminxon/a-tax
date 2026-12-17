@@ -16,7 +16,9 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert } from '@/components/ui/alert'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { changes, describe, linkFor, OBJECT_TYPES, toCsv } from './describe'
+import { changes, describe, linkFor, OBJECT_TYPES, setActivityNames, toCsv } from './describe'
+import { useAllCategories } from '@/features/settings/Categories'
+import { useFolders } from '@/lib/statements'
 
 const PAGE = 50
 const ALL = '__all'
@@ -27,6 +29,10 @@ export function ActivityFeed() {
   const { session } = useAuth()
   const hh = current!.household_id
   const qc = useQueryClient()
+  const cats = useAllCategories(hh)
+  const folders = useFolders(hh)
+  setActivityNames('category_id', new Map((cats.data ?? []).map((c) => [c.id, c.name])))
+  setActivityNames('folder_id', new Map((folders.data ?? []).map((f) => [f.id, f.name])))
   const members = useMembers(hh)
   const [filters, setFilters] = useState<ActivityFilters>({})
   const [showFilters, setShowFilters] = useState(false)
@@ -41,7 +47,7 @@ export function ActivityFeed() {
 
   // Live updates: new rows are pushed by Supabase Realtime (RLS still applies).
   useEffect(() => {
-    const channel = supabase.channel(`activity:${hh}`)
+    const channel = supabase.channel(`activity:${hh}:${crypto.randomUUID()}`)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'activity_log', filter: `household_id=eq.${hh}` }, (payload) => {
         const row = payload.new as ActivityEntry
         const f = filters

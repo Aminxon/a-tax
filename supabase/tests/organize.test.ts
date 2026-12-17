@@ -63,11 +63,11 @@ beforeAll(async () => {
 afterAll(async () => { await pool?.end() })
 
 describe('folder permissions', () => {
-  it('without a grant, members and viewers see only their own statements and folders', async () => {
+  it('without a grant, members see only their own statements and folders; viewers see everything', async () => {
     expect(await q(member, 'select id from public.statements')).toEqual([])
-    expect(await q(viewer, 'select id from public.transactions')).toEqual([])
+    expect((await q(viewer, 'select id from public.transactions')).length).toBe((await q(owner, 'select id from public.transactions')).length)
     expect((await q<{ name: string }>(member2, 'select name from public.folders')).map((f) => f.name)).toEqual(['Receipts'])
-    expect(await q(viewer, 'select id from public.folders')).toEqual([])
+    expect((await q(viewer, 'select id from public.folders')).length).toBe((await q(owner, 'select id from public.folders')).length)
   })
 
   it('members can’t upload into, rename or share a folder they have no write access to', async () => {
@@ -101,11 +101,12 @@ describe('folder permissions', () => {
 
   it('a role grant reaches everyone with that role; viewers read and can’t change anything', async () => {
     await run(owner, `select public.share_folder($1, null, 'viewer', 'read')`, [taxes])
-    expect((await q<{ id: string }>(viewer, 'select id from public.statements')).map((s) => s.id)).toEqual([sOwner])
+    expect((await q<{ id: string }>(viewer, 'select id from public.statements')).map((s) => s.id)).toContain(sOwner)
     const [t] = await txnIds(viewer, sOwner)
     await expect(run(viewer, `select public.update_transaction($1, '{"notes":"x"}')`, [t])).rejects.toThrow(/not found/i)
     await expect(run(viewer, 'select public.create_folder($1,$2,null)', [hh, 'V'])).rejects.toThrow(/can’t create folders/)
-    expect(await q(viewer, 'select id from public.statements where id = $1', [sPrivate])).toEqual([])
+    expect(await q(viewer, 'select id from public.statements where id = $1', [sPrivate])).toHaveLength(1)
+    await expect(run(viewer, `select public.update_transaction($1, '{"notes":"x"}')`, [(await txnIds(viewer, sPrivate))[0]])).rejects.toThrow(/not found/i)
   })
 
   it('members see the grants on folders they write to, and their own; not others', async () => {
@@ -222,7 +223,8 @@ describe('editing rows', () => {
     await run(owner, 'select public.set_receipt($1, $2)', [t, path])
     expect((await q<{ action: string }>(owner, `select action from public.activity_log where object_id = $1 order by id desc limit 1`, [t]))[0].action).toBe('transaction.receipt_added')
     await expect(run(owner, 'select public.set_receipt($1, $2)', [t, `${hh}/${t}/${crypto.randomUUID()}.jpg`])).rejects.toThrow(/Upload the receipt first/)
-    expect(await q(viewer, `select name from storage.objects where bucket_id = 'receipts'`)).toEqual([])
+    expect(await q(viewer, `select name from storage.objects where bucket_id = 'receipts'`)).toHaveLength(1)
+    await expect(asCommit(pool, viewer, (c) => c.query(`insert into storage.objects (bucket_id, name, owner) values ('receipts', $1, $2)`, [`${hh}/${t}/${crypto.randomUUID()}.jpg`, viewer.id]))).rejects.toThrow(/row-level security/)
   })
 })
 

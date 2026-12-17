@@ -14,7 +14,7 @@ export function useStatement(id?: string) {
   })
   useEffect(() => {
     if (!id) return
-    const ch = supabase.channel(`statement:${id}`)
+    const ch = supabase.channel(`statement:${id}:${crypto.randomUUID()}`)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'statements', filter: `id=eq.${id}` }, (p) => {
         qc.setQueryData<Statement | null>(['statement', id], (old) => (old ? { ...old, ...(p.new as Statement) } : old))
         void qc.invalidateQueries({ queryKey: ['transactions', id] })
