@@ -84,6 +84,7 @@ export function FilesPage() {
   const linked = params.get('status')
   useEffect(() => { if (linked && STATUS_TABS.some((t) => t.key === linked)) { setStatus(linked); setKind('all'); setSelected(ALL) } }, [linked])
   const [uploadOpen, setUploadOpen] = useState(false)
+  const [pickToken, setPickToken] = useState(0)
   const [over, setOver] = useState(false)
 
   const list = useMemo(() => folders.data ?? [], [folders.data])
@@ -106,6 +107,8 @@ export function FilesPage() {
   const run = (p: Promise<unknown>, ok: string) => p.then(() => { toast.success(ok); setDialog(null) }).catch((e) => toast.error(readableError(e)))
   const closedBy = sel ? lockedBy(sel.id, list, locks.data) : null
   const uploadFolder = selected === ALL || selected === ROOT ? null : selected
+  // folders a file can be saved or moved into: not behind a password that's still locked
+  const openFolders = useMemo(() => list.filter((f) => !lockedBy(f.id, list, locks.data)).map((f) => ({ id: f.id, path: paths.get(f.id) ?? f.name })).sort((a, b) => a.path.localeCompare(b.path)), [list, locks.data, paths])
 
   // one list: statements and documents in this place, newest first
   const q = search.trim().toLowerCase()
@@ -165,7 +168,7 @@ export function FilesPage() {
       <PageHeader title="Files" description="Statements, documents and folders in one place. Drop files into any folder: bank statements are read into transactions, everything else is kept as a document."
         actions={<div className="flex flex-wrap gap-2">
           {canUpload && <Button variant="outline" onClick={() => setDialog({ kind: 'new', parent: sel?.id ?? null })}><FolderPlus /> New folder</Button>}
-          {canUpload && <Button onClick={() => { setTab('files'); setUploadOpen(true) }} disabled={Boolean(closedBy)}><Upload /> Upload</Button>}
+          {canUpload && <Button onClick={() => { setTab('files'); setUploadOpen(true); setPickToken((t) => t + 1) }} disabled={Boolean(closedBy)}><Upload /> Upload</Button>}
         </div>} />
       <nav className="mb-4 flex gap-1" aria-label="Sections">
         <button onClick={() => setTab('files')} aria-pressed={tab === 'files'} className={chip(tab === 'files')}>Files</button>
@@ -208,7 +211,7 @@ export function FilesPage() {
                 onUnlock={(password) => lockActions.unlock.mutateAsync({ folder: closedBy, password })} />
             ) : (
               <>
-                {canUpload && uploadOpen && <UploadPanel hh={hh} folderId={uploadFolder} folderLabel={uploadFolder ? `“${paths.get(uploadFolder)}”` : 'no folder'} staging={staging} onClose={() => setUploadOpen(false)} />}
+                {canUpload && uploadOpen && <UploadPanel hh={hh} defaultFolder={uploadFolder} folders={openFolders} pickToken={pickToken} staging={staging} onClose={() => { setUploadOpen(false); setPickToken(0) }} />}
                 <div className="mb-3 flex flex-wrap items-center gap-2">
                   <div className="flex gap-1" role="group" aria-label="Show">
                     {([['all', 'Everything'], ['statements', 'Statements'], ['documents', 'Documents']] as const).map(([k, l]) => (
@@ -281,7 +284,7 @@ export function FilesPage() {
           onRemove={(password) => run(lockActions.remove.mutateAsync({ folder: dialog.folder.id, password }), `Removed the password from “${dialog.folder.name}”`)} />
       )}
       {dialog?.kind === 'editDoc' && (
-        <EditDialog doc={dialog.doc} labels={typeLabels.data ?? []} folders={list.filter((f) => !lockedBy(f.id, list, locks.data)).map((f) => ({ id: f.id, path: paths.get(f.id) ?? f.name })).sort((a, b) => a.path.localeCompare(b.path))}
+        <EditDialog doc={dialog.doc} labels={typeLabels.data ?? []} folders={openFolders}
           onClose={() => setDialog(null)} onSave={(p) => run(docActions.update.mutateAsync({ id: dialog.doc.id, patch: p }), 'Saved')} />
       )}
       <Dialog open={dialog?.kind === 'delete'} onOpenChange={(o) => !o && setDialog(null)}>

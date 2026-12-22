@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AlertCircle, CheckCircle2, Copy, FileUp, FolderOpen, Loader2, RotateCw, UploadCloud, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '@/app/auth'
@@ -30,6 +30,7 @@ export function useStaging() {
   const [skipped, setSkipped] = useState<{ name: string; reason: string }[]>([])
   const patch = (key: string, v: Partial<Staged>) => setStaged((list) => list.map((x) => (x.key === key ? { ...x, ...v } : x)))
   const take = async (source: DataTransfer | FileList) => {
+    if (!(source instanceof DataTransfer) && source.length === 0) return // chooser closed without picking
     const { picked, skipped, others } = await collect(source, { keepOthers: true })
     setSkipped((s) => [...skipped, ...s])
     const fresh: Staged[] = [
@@ -50,9 +51,14 @@ export function useStaging() {
   return { staged, setStaged, patch, take, skipped, setSkipped }
 }
 
-export function UploadPanel({ hh, folderId, folderLabel, staging, onClose }: {
-  hh: string; folderId: string | null; folderLabel: string; staging: ReturnType<typeof useStaging>; onClose: () => void
+export function UploadPanel({ hh, defaultFolder, folders, pickToken, staging, onClose }: {
+  hh: string; defaultFolder: string | null; folders: { id: string; path: string }[]; pickToken: number; staging: ReturnType<typeof useStaging>; onClose: () => void
 }) {
+  // where these files go: starts as the folder being viewed, and can be changed here for the whole batch
+  const [dest, setDest] = useState<string | null>(defaultFolder)
+  useEffect(() => { setDest(defaultFolder) }, [defaultFolder])
+  const folderId = dest && folders.some((f) => f.id === dest) ? dest : null
+  const folderLabel = folderId ? `“${folders.find((f) => f.id === folderId)!.path}”` : 'no folder'
   const { canManage } = useRole()
   const { session } = useAuth()
   const members = useMembers(hh)
@@ -65,6 +71,8 @@ export function UploadPanel({ hh, folderId, folderLabel, staging, onClose }: {
   const [saving, setSaving] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const dirInput = useRef<HTMLInputElement>(null)
+  // the page's Upload button opens the file chooser straight away, even when this panel is already open
+  useEffect(() => { if (pickToken > 0) fileInput.current?.click() }, [pickToken])
   const { staged, setStaged, patch, take, skipped, setSkipped } = staging
   const ready = staged.filter((s) => !s.error && !s.done && !s.reading && !(s.saveAs.typing && !s.saveAs.label?.trim()))
   const nStatements = ready.filter((s) => s.saveAs.type === 'statement').length
@@ -95,7 +103,12 @@ export function UploadPanel({ hh, folderId, folderLabel, staging, onClose }: {
     <div className="mb-4 grid gap-3 rounded-lg border p-3 text-sm">
       <div className="flex flex-wrap items-center gap-2">
         <UploadCloud className="size-4 text-muted-foreground" />
-        <span className="font-medium">Add to {folderLabel}</span>
+        <label className="flex min-w-0 items-center gap-2 font-medium">Save to
+          <select className={cn(selectCls, 'max-w-[22rem] font-normal')} aria-label="Save to folder" value={folderId ?? ''} disabled={saving} onChange={(e) => setDest(e.target.value || null)}>
+            <option value="">No folder</option>
+            {folders.map((f) => <option key={f.id} value={f.id}>{f.path}</option>)}
+          </select>
+        </label>
         <Button size="sm" variant="ghost" className="ml-auto" aria-label="Close upload" onClick={onClose}><X /></Button>
         <span className="basis-full text-muted-foreground">Bank statements are read into transactions. Everything else is kept as a document.</span>
       </div>

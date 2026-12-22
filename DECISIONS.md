@@ -77,6 +77,7 @@ Choices made where the brief left room, newest last. Each one can be revisited.
 | 71 | 2026-12-22 | Every page uses the full width, like Transactions | Narrow centered pages cut off names and wasted wide screens. Dialogs and short forms keep their own width. |
 | 72 | 2026-12-22 | Documents can have a type the household names itself and a name typed before upload | A fixed type list can't cover every paper (K-1, business license). The type is a free label (up to 60 characters) next to the built-in type, which stays "Other", so filters and old data keep working. Renaming keeps the original file extension. |
 | 73 | 2026-12-22 | Every upload goes in one request through the Supabase client, up to 50 MB | The resumable endpoint rejected sign-in tokens on projects using the new key system ("Invalid Compact JWS"), so files over 6 MB failed. Trade-off: a dropped connection restarts that file instead of resuming. |
+| 74 | 2026-12-22 | ZIPs are opened on the main thread (fflate unzipSync); the upload panel picks the destination folder for the whole batch | The async unzip starts a worker from a blob: URL, which the site's security policy blocked, so ZIPs never opened. Picking the folder in the panel means people needn't click into a folder first. |
 
 ## Completeness checks (decision 4)
 

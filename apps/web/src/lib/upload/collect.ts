@@ -1,4 +1,4 @@
-import { unzip } from 'fflate'
+import { unzipSync } from 'fflate'
 
 export const MAX_FILE_BYTES = 50 * 1024 * 1024
 export const MAX_ZIP_BYTES = 500 * 1024 * 1024
@@ -14,10 +14,18 @@ const junk = (p: string) => /(^|\/)(__MACOSX|\.DS_Store|Thumbs\.db)(\/|$)/.test(
 export async function unzipPdfs(zip: File): Promise<{ picked: Picked[]; skipped: Skipped[] }> {
   if (zip.size > MAX_ZIP_BYTES) return { picked: [], skipped: [{ name: zip.name, reason: 'ZIP is larger than 500 MB. Split it into smaller ZIPs.' }] }
   const buf = new Uint8Array(await zip.arrayBuffer())
-  const entries = await new Promise<Record<string, Uint8Array>>((resolve, reject) =>
-    unzip(buf, { filter: (f) => !junk(f.name) && (isPdfName(f.name) || isZipName(f.name)) && f.originalSize <= MAX_FILE_BYTES * 10 }, (err, data) => (err ? reject(err) : resolve(data))),
-  ).catch((e: Error) => { throw new Error(`Couldn’t open ${zip.name}: ${/encrypt/i.test(e.message) ? 'it is password-protected' : 'the ZIP looks damaged'}`) })
+  // unzipSync, not fflate's async unzip: that one starts a Web Worker from a blob: URL, which the
+  // site's security policy blocks, so ZIPs silently never opened on the live site
+  await new Promise((r) => setTimeout(r, 0)) // let the page show "Reading…" first
+  let entries: Record<string, Uint8Array>
+  try {
+    entries = unzipSync(buf, { filter: (f) => !junk(f.name) && (isPdfName(f.name) || isZipName(f.name)) && f.originalSize <= MAX_FILE_BYTES * 10 })
+  } catch (e) {
+    const m = (e as Error).message
+    throw new Error(`Couldn’t open ${zip.name}: ${/encrypt/i.test(m) ? 'it is password-protected' : /compression/i.test(m) ? 'it uses a compression type browsers can’t open. Unzip it on your computer and upload the PDFs or the folder' : 'the ZIP looks damaged'}`)
+  }
   const picked: Picked[] = [], skipped: Skipped[] = []
+  if (!Object.keys(entries).some((k) => !k.endsWith('/'))) skipped.push({ name: zip.name, reason: 'no PDFs inside' })
   for (const [path, bytes] of Object.entries(entries)) {
     if (path.endsWith('/')) continue
     const name = path.split('/').pop()!
