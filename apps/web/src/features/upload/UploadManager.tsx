@@ -56,15 +56,16 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
   }, [])
   const get = (id: string) => rowsRef.current.find((r) => r.id === id)!
 
-  // Same account as an earlier upload? Suggest the same person and folder.
+  // Same account as an earlier upload? Suggest the same person. The folder is never changed:
+  // the person picked where these files go, and overriding it sent uploads to an old folder.
   const suggest = useCallback(async (row: Row, det: Detection) => {
     if (!det.bank || !det.last4) return
-    const { data } = await supabase.from('statements').select('owner_member_id, folder_id')
+    const { data } = await supabase.from('statements').select('owner_member_id')
       .eq('household_id', household.current).eq('bank_hint', det.bank).eq('last4_hint', det.last4)
       .order('created_at', { ascending: false }).limit(1)
     const prev = data?.[0]
     if (prev && !get(row.id).suggested && (canAssign.current || prev.owner_member_id === row.memberId)) {
-      setRow(row.id, { memberId: prev.owner_member_id, folderId: prev.folder_id, suggested: true })
+      setRow(row.id, { memberId: prev.owner_member_id, suggested: true })
     }
   }, [setRow])
 
