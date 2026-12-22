@@ -6,7 +6,7 @@ import { useInvites, useMembers, useProfile } from '@/lib/queries'
 import { inviteStatus, STATUS_LABEL } from '@/lib/types'
 import { useStatements } from '@/lib/statements'
 import { Badge } from '@/components/ui/badge'
-import { statusVariant } from '@/features/statements/StatementsPage'
+import { statusVariant } from '@/lib/statements'
 import { timeAgo } from '@/lib/utils'
 import { PageHeader } from '@/app/Layout'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -48,13 +48,13 @@ export function Dashboard() {
       <div className="grid gap-4 sm:grid-cols-3">
         <Stat label="Members" icon={Users} value={members.data?.length ?? 0} loading={members.isLoading} href="/members" />
         {canManage && <Stat label="Pending invites" icon={Mail} value={pending} loading={invites.isLoading} href="/members" />}
-        <Stat label="Needs review" icon={AlertTriangle} value={review} loading={statements.isLoading} href="/statements" />
+        <Stat label="Needs review" icon={AlertTriangle} value={review} loading={statements.isLoading} href="/files?status=review" />
         {!canManage && <Stat label="Two-step verification" icon={ShieldCheck} value={hasVerifiedTotp ? 'On' : 'Off'} href="/settings/security" />}
       </div>
       {statements.data && statements.data.length > 0 && <ThisMonth hh={hh} />}
       {recent.length > 0 && (
         <section className="mt-10">
-          <div className="mb-3 flex items-center justify-between"><h2 className="text-sm font-semibold">Recent uploads</h2><Link to="/statements" className="text-sm text-muted-foreground hover:text-foreground">View all</Link></div>
+          <div className="mb-3 flex items-center justify-between"><h2 className="text-sm font-semibold">Recent uploads</h2><Link to="/files" className="text-sm text-muted-foreground hover:text-foreground">View all</Link></div>
           <ul className="divide-y rounded-lg border">
             {recent.map((s) => (
               <li key={s.id} className="flex items-center gap-3 px-4 py-3">
@@ -71,7 +71,7 @@ export function Dashboard() {
         <FileText className="mx-auto size-8 text-muted-foreground" />
         <h2 className="mt-4 font-semibold">No statements yet</h2>
         <p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">Spending totals, top categories and items to review will show here once statements are processed.</p>
-        {canUpload && <Button asChild className="mt-6"><Link to="/upload"><Upload /> Upload statements</Link></Button>}
+        {canUpload && <Button asChild className="mt-6"><Link to="/files"><Upload /> Upload statements</Link></Button>}
       </div>}
     </>
   )

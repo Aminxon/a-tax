@@ -89,3 +89,7 @@ export function useRetryStatement() {
 export async function startWorker(jobId: string) {
   try { await fetch('/.netlify/functions/parse-statement-background', { method: 'POST', body: JSON.stringify({ jobId }) }) } catch { /* sweeper covers it */ }
 }
+
+export function statusVariant(s: Statement['status']) {
+  return s === 'done' ? 'success' : s === 'failed' ? 'destructive' : s === 'needs_review' ? 'warning' : 'outline'
+}

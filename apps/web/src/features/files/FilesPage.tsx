@@ -1,14 +1,20 @@
-import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { ChevronDown, ChevronRight, Copy, Lock, LockOpen, KeyRound, Folder as FolderIcon, FolderInput, FolderPlus, MoreHorizontal, Pencil, RotateCcw, Share2, Trash2, FileText, Table2, BarChart3 } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import {
+  ChevronDown, ChevronRight, Copy, Download, ExternalLink, Eye, FileText, Files, Folder as FolderIcon, FolderInput, FolderPlus, KeyRound, Lock, LockOpen,
+  MoreHorizontal, Pencil, RotateCcw, RotateCw, Search, Share2, Table2, Trash2, Upload, BarChart3,
+} from 'lucide-react'
 import { toast } from 'sonner'
 import { useHousehold, useRole } from '@/app/household'
+import { useAuth } from '@/app/auth'
 import { PageHeader } from '@/app/Layout'
 import { useMembers } from '@/lib/queries'
-import { folderPaths, openStatementPdf, useCreateFolder, useFolders, useStatements } from '@/lib/statements'
+import { folderPaths, openStatementPdf, statusVariant, useCreateFolder, useFolders, useRetryStatement, useStatements } from '@/lib/statements'
 import { lockedBy, useFolderActions, useGrants, useLockActions, useLocks, useTrash, type Grant, type LockState } from '@/lib/folders'
+import { DOC_TYPES, openDocument, useDocumentActions, useDocuments, type DocumentRow } from '@/lib/documents'
 import { readableError } from '@/lib/errors'
-import { ROLE_LABEL, STATUS_LABEL, type Folder, type Role, type Statement } from '@/lib/types'
+import { ROLE_LABEL, STATUS_LABEL, type Folder, type Role, type Statement, type StatementStatus } from '@/lib/types'
+import { BANKS, type BankId } from '@a-tax/parser'
 import { cn, timeAgo } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -18,7 +24,8 @@ import { Alert } from '@/components/ui/alert'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { statusVariant } from '@/features/statements/StatementsPage'
+import { UploadPanel, useStaging } from './UploadPanel'
+import { bytes, DocIcon, EditDialog } from './documentParts'
 
 type DialogState =
   | { kind: 'new'; parent: string | null }
@@ -28,27 +35,55 @@ type DialogState =
   | { kind: 'delete'; folder: Folder }
   | { kind: 'moveStatement'; statement: Statement }
   | { kind: 'lock' | 'unlockLock'; folder: Folder }
+  | { kind: 'editDoc'; doc: DocumentRow }
   | null
 
+const ALL = '__all__'
 const ROOT = '__root__'
+type Kind = 'all' | 'statements' | 'documents'
+const STATUS_TABS: { key: string; label: string; match: (s: StatementStatus) => boolean }[] = [
+  { key: 'all', label: 'Any status', match: () => true },
+  { key: 'progress', label: 'In progress', match: (s) => s === 'uploading' || s === 'uploaded' || s === 'parsing' },
+  { key: 'review', label: 'Needs review', match: (s) => s === 'needs_review' },
+  { key: 'done', label: 'Done', match: (s) => s === 'done' },
+  { key: 'failed', label: 'Failed', match: (s) => s === 'failed' },
+]
+const STEPS: StatementStatus[] = ['uploaded', 'parsing', 'needs_review', 'done']
+const chip = (on: boolean) => cn('rounded-full border px-3 py-1 text-sm text-muted-foreground hover:text-foreground', on && 'border-foreground bg-foreground text-background hover:text-background')
 
-export function FoldersPage() {
+/** Folders, statements, documents and uploading, all in one place. */
+export function FilesPage() {
   const { current } = useHousehold()
   const { canUpload, canManage, isOwner } = useRole()
+  const { session } = useAuth()
   const hh = current!.household_id
   const folders = useFolders(hh)
   const statements = useStatements(hh)
+  const documents = useDocuments(hh)
   const grants = useGrants(hh)
   const trash = useTrash(hh)
+  const deletedDocs = useDocuments(hh, true)
   const members = useMembers(hh)
   const actions = useFolderActions(hh)
+  const docActions = useDocumentActions(hh)
   const create = useCreateFolder(hh)
   const locks = useLocks(hh)
   const lockActions = useLockActions()
-  const [tab, setTab] = useState<'folders' | 'trash'>('folders')
-  const [selected, setSelected] = useState<string>(ROOT)
+  const retry = useRetryStatement()
+  const staging = useStaging()
+  const [tab, setTab] = useState<'files' | 'trash'>('files')
+  const [selected, setSelected] = useState<string>(ALL)
   const [open, setOpen] = useState<Set<string>>(new Set())
   const [dialog, setDialog] = useState<DialogState>(null)
+  const [kind, setKind] = useState<Kind>('all')
+  const [params] = useSearchParams()
+  const [status, setStatus] = useState(() => (STATUS_TABS.some((t) => t.key === params.get('status')) ? params.get('status')! : 'all'))
+  const [search, setSearch] = useState('')
+  // the page stays open between visits, so follow ?status= when a link sets it (e.g. "Needs review" on the dashboard)
+  const linked = params.get('status')
+  useEffect(() => { if (linked && STATUS_TABS.some((t) => t.key === linked)) { setStatus(linked); setKind('all'); setSelected(ALL) } }, [linked])
+  const [uploadOpen, setUploadOpen] = useState(false)
+  const [over, setOver] = useState(false)
 
   const list = useMemo(() => folders.data ?? [], [folders.data])
   const paths = useMemo(() => folderPaths(list), [list])
@@ -58,12 +93,36 @@ export function FoldersPage() {
     for (const f of list) { const k = f.parent_id && ids.has(f.parent_id) ? f.parent_id : ROOT; m.set(k, [...(m.get(k) ?? []), f]) }
     return m
   }, [list])
-  const inFolder = (id: string) => (statements.data ?? []).filter((s) => (id === ROOT ? !s.folder_id : s.folder_id === id))
-  const countIn = (id: string) => (statements.data ?? []).filter((s) => s.folder_id === id).length
+  const folderIds = useMemo(() => new Set(list.map((f) => f.id)), [list])
+  // a file whose folder was deleted (or isn't visible to this person) shows under "Not in a folder"
+  const inPlace = (folderId: string | null, place: string) => { const f = folderId && folderIds.has(folderId) ? folderId : null; return place === ALL ? true : place === ROOT ? !f : f === place }
+  const countIn = (id: string) => (statements.data ?? []).filter((s) => s.folder_id === id).length + (documents.data ?? []).filter((d) => d.folder_id === id).length
   const memberName = (id: string | null) => { const m = members.data?.find((x) => x.id === id); return m?.display_name || m?.profile?.full_name || m?.profile?.email || 'Member' }
+  const uploaderName = (uid: string | null) => { if (uid && uid === session?.user.id) return 'You'; const m = members.data?.find((x) => x.user_id === uid); return m?.display_name || m?.profile?.full_name || m?.profile?.email || 'Member' }
   const sharesOf = (id: string) => (grants.data ?? []).filter((g) => g.folder_id === id)
   const sel = list.find((f) => f.id === selected) ?? null
+  const placeLabel = selected === ALL ? 'All files' : sel ? paths.get(sel.id) ?? sel.name : 'Not in a folder'
   const run = (p: Promise<unknown>, ok: string) => p.then(() => { toast.success(ok); setDialog(null) }).catch((e) => toast.error(readableError(e)))
+  const closedBy = sel ? lockedBy(sel.id, list, locks.data) : null
+  const uploadFolder = selected === ALL || selected === ROOT ? null : selected
+
+  // one list: statements and documents in this place, newest first
+  const q = search.trim().toLowerCase()
+  const shownStatements = kind === 'documents' ? [] : (statements.data ?? []).filter((s) => inPlace(s.folder_id, selected)
+    && STATUS_TABS.find((t) => t.key === status)!.match(s.status) && (!q || s.file_name.toLowerCase().includes(q)))
+  const shownDocs = kind === 'statements' || status !== 'all' ? [] : (documents.data ?? []).filter((d) => inPlace(d.folder_id, selected)
+    && (!q || `${d.file_name} ${d.notes ?? ''} ${DOC_TYPES[d.doc_type]} ${d.tax_year ?? ''}`.toLowerCase().includes(q)))
+  const items = [
+    ...shownStatements.map((s) => ({ kind: 'statement' as const, at: s.created_at, s })),
+    ...shownDocs.map((d) => ({ kind: 'document' as const, at: d.created_at, d })),
+  ].sort((a, b) => b.at.localeCompare(a.at))
+  const statusCount = (k: string) => (statements.data ?? []).filter((s) => inPlace(s.folder_id, selected) && STATUS_TABS.find((t) => t.key === k)!.match(s.status)).length
+
+  const onDrop = (e: React.DragEvent) => {
+    e.preventDefault(); setOver(false)
+    if (!canUpload || tab !== 'files' || closedBy) return
+    setUploadOpen(true); void staging.take(e.dataTransfer)
+  }
 
   // a plain render function, not a component: a component defined here would remount on every render
   const renderNode = (f: Folder, depth: number): React.ReactNode => {
@@ -93,42 +152,47 @@ export function FoldersPage() {
       </div>
     )
   }
+  const placeButton = (key: string, icon: React.ReactNode, label: string, n: number) => (
+    <button className={cn('flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent', selected === key && 'bg-accent font-medium')} onClick={() => setSelected(key)}>
+      {icon} {label}<span className="ml-auto text-xs text-muted-foreground">{n || ''}</span>
+    </button>
+  )
+  const nTrash = (trash.data?.length ?? 0) + (deletedDocs.data?.length ?? 0)
 
-  const shown = inFolder(selected)
-  const closedBy = sel ? lockedBy(sel.id, list, locks.data) : null
   return (
     <>
-      <PageHeader title="Folders" description="Organize statements into folders and choose who can open each one. Subfolders inherit sharing."
-        actions={canUpload && <Button onClick={() => setDialog({ kind: 'new', parent: sel?.id ?? null })}><FolderPlus /> New folder</Button>} />
+      <PageHeader title="Files" description="Statements, documents and folders in one place. Drop files into any folder: bank statements are read into transactions, everything else is kept as a document."
+        actions={<div className="flex flex-wrap gap-2">
+          {canUpload && <Button variant="outline" onClick={() => setDialog({ kind: 'new', parent: sel?.id ?? null })}><FolderPlus /> New folder</Button>}
+          {canUpload && <Button onClick={() => { setTab('files'); setUploadOpen(true) }} disabled={Boolean(closedBy)}><Upload /> Upload</Button>}
+        </div>} />
       <nav className="mb-4 flex gap-1" aria-label="Sections">
-        {(['folders', 'trash'] as const).map((t) => (
-          <button key={t} onClick={() => setTab(t)} aria-pressed={tab === t}
-            className={cn('rounded-full border px-3 py-1 text-sm text-muted-foreground hover:text-foreground', tab === t && 'border-foreground bg-foreground text-background hover:text-background')}>
-            {t === 'folders' ? 'Folders' : 'Trash'}{t === 'trash' && (trash.data?.length ?? 0) > 0 && <span className="ml-1.5 opacity-70">{trash.data!.length}</span>}
-          </button>
-        ))}
+        <button onClick={() => setTab('files')} aria-pressed={tab === 'files'} className={chip(tab === 'files')}>Files</button>
+        <button onClick={() => setTab('trash')} aria-pressed={tab === 'trash'} className={chip(tab === 'trash')}>Trash{nTrash > 0 && <span className="ml-1.5 opacity-70">{nTrash}</span>}</button>
       </nav>
 
       {tab === 'trash' ? (
-        <TrashList hh={hh} onRestore={(b, name) => run(actions.restore.mutateAsync(b), `Restored “${name}”`)} />
+        <TrashList hh={hh} onRestore={(b, name) => run(actions.restore.mutateAsync(b), `Restored “${name}”`)}
+          docs={deletedDocs.data ?? []} onRestoreDoc={(d) => run(docActions.remove.mutateAsync({ id: d.id, restore: true }), `Restored “${d.file_name}”`)} />
       ) : folders.error ? <Alert variant="error" title="Couldn’t load folders">{readableError(folders.error)}</Alert> : (
-        <div className="grid gap-6 md:grid-cols-[280px_1fr]">
-          <aside className="rounded-lg border p-2" aria-label="Folder tree">
-            <button className={cn('flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent', selected === ROOT && 'bg-accent font-medium')} onClick={() => setSelected(ROOT)}>
-              <FileText className="size-4 text-muted-foreground" /> Not in a folder
-              <span className="ml-auto text-xs text-muted-foreground">{inFolder(ROOT).length || ''}</span>
-            </button>
+        <div className="grid gap-6 md:grid-cols-[260px_minmax(0,1fr)]">
+          <aside className="h-fit rounded-lg border p-2" aria-label="Folder tree">
+            {placeButton(ALL, <Files className="size-4 text-muted-foreground" />, 'All files', (statements.data?.length ?? 0) + (documents.data?.length ?? 0))}
+            {placeButton(ROOT, <FileText className="size-4 text-muted-foreground" />, 'Not in a folder',
+              (statements.data ?? []).filter((s) => inPlace(s.folder_id, ROOT)).length + (documents.data ?? []).filter((d) => inPlace(d.folder_id, ROOT)).length)}
+            <div className="my-1 border-t" />
             {folders.isLoading ? <div className="grid gap-2 p-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-6" />)}</div>
               : list.length === 0 ? <p className="p-3 text-sm text-muted-foreground">No folders yet. Try one per year, then one per purpose, like “2026 › Taxes › Business”.</p>
               : (children.get(ROOT) ?? []).map((f) => renderNode(f, 0))}
           </aside>
 
-          <section aria-label="Folder contents">
+          <section aria-label="Folder contents" className={cn('min-w-0 rounded-lg', over && 'outline-dashed outline-2 outline-offset-4 outline-primary')}
+            onDragOver={(e) => { if (canUpload && !closedBy) { e.preventDefault(); setOver(true) } }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false) }} onDrop={onDrop}>
             <div className="mb-3 flex flex-wrap items-center gap-2">
-              <h2 className="text-lg font-semibold">{sel ? paths.get(sel.id) : 'Not in a folder'}</h2>
+              <h2 className="min-w-0 truncate text-lg font-semibold">{placeLabel}</h2>
               {sel && (
-                <div className="ml-auto flex gap-2">
-                  <Button variant="outline" size="sm" asChild><Link to={`/transactions`} state={{ folder: sel.id }}><Table2 /> Transactions</Link></Button>
+                <div className="ml-auto flex flex-wrap gap-2">
+                  <Button variant="outline" size="sm" asChild><Link to="/transactions" state={{ folder: sel.id }}><Table2 /> Transactions</Link></Button>
                   <Button variant="outline" size="sm" onClick={() => setDialog({ kind: 'share', folder: sel })}><Share2 /> Share</Button>
                   {locks.data?.open.has(sel.id) && <Button variant="outline" size="sm" onClick={() => void lockActions.relock.mutateAsync(sel.id).then(() => toast.success('Locked again'))}><Lock /> Lock now</Button>}
                 </div>
@@ -137,33 +201,51 @@ export function FoldersPage() {
             {sel && sharesOf(sel.id).length > 0 && (
               <p className="mb-3 text-sm text-muted-foreground">Shared with {sharesOf(sel.id).map((g) => `${g.member_id ? memberName(g.member_id) : `every ${ROLE_LABEL[g.role!].toLowerCase()}`} (${g.access === 'write' ? 'can edit' : 'can view'})`).join(', ')}.</p>
             )}
+
             {closedBy ? (
               <UnlockPanel folder={list.find((f) => f.id === closedBy)!} inherited={closedBy !== sel?.id} hint={locks.data?.locks.get(closedBy)?.hint ?? null}
                 onUnlock={(password) => lockActions.unlock.mutateAsync({ folder: closedBy, password })} />
-            ) : statements.isLoading ? <Skeleton className="h-24" /> : shown.length === 0 ? (
-              <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
-                No statements here. {canUpload && <>Choose this folder when you <Link to="/upload" className="underline">upload</Link>, or move statements in from another folder.</>}
-              </div>
             ) : (
-              <ul className="divide-y rounded-lg border">
-                {shown.map((s) => (
-                  <li key={s.id} className="flex flex-wrap items-center gap-3 px-4 py-2.5 text-sm">
-                    <FileText className="size-4 text-muted-foreground" />
-                    <Link to={`/statements/${s.id}`} className="min-w-0 flex-1 truncate font-medium hover:underline">{s.file_name}</Link>
-                    <span className="text-muted-foreground">{memberName(s.owner_member_id)}</span>
-                    <Badge variant={statusVariant(s.status)}>{STATUS_LABEL[s.status]}</Badge>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger className="rounded p-1 hover:bg-accent" aria-label={`Actions for ${s.file_name}`}><MoreHorizontal className="size-4" /></DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem onSelect={() => void openStatementPdf(s.storage_path).catch((e) => toast.error(readableError(e)))}><FileText /> Open PDF</DropdownMenuItem>
-                        <DropdownMenuItem onSelect={() => setDialog({ kind: 'moveStatement', statement: s })}><FolderInput /> Move to folder…</DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem variant="destructive" onSelect={() => void run(actions.deleteStatement.mutateAsync(s.id), `Moved “${s.file_name}” to the trash`)}><Trash2 /> Move to trash</DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </li>
-                ))}
-              </ul>
+              <>
+                {canUpload && uploadOpen && <UploadPanel hh={hh} folderId={uploadFolder} folderLabel={uploadFolder ? `“${paths.get(uploadFolder)}”` : 'no folder'} staging={staging} onClose={() => setUploadOpen(false)} />}
+                <div className="mb-3 flex flex-wrap items-center gap-2">
+                  <div className="flex gap-1" role="group" aria-label="Show">
+                    {([['all', 'Everything'], ['statements', 'Statements'], ['documents', 'Documents']] as const).map(([k, l]) => (
+                      <button key={k} onClick={() => { setKind(k); if (k === 'documents') setStatus('all') }} aria-pressed={kind === k} className={chip(kind === k)}>{l}</button>
+                    ))}
+                  </div>
+                  {kind !== 'documents' && (
+                    <select aria-label="Statement status" value={status} onChange={(e) => setStatus(e.target.value)} className="h-8 rounded-md border bg-transparent px-2 text-sm">
+                      {STATUS_TABS.map((t) => <option key={t.key} value={t.key}>{t.label}{t.key !== 'all' ? ` (${statusCount(t.key)})` : ''}</option>)}
+                    </select>
+                  )}
+                  <div className="relative ml-auto">
+                    <Search className="pointer-events-none absolute left-2.5 top-2 size-4 text-muted-foreground" />
+                    <Input className="h-8 w-56 pl-8" placeholder="Search files" aria-label="Search files" value={search} onChange={(e) => setSearch(e.target.value)} />
+                  </div>
+                </div>
+                {statements.error && <Alert variant="error">{readableError(statements.error)}</Alert>}
+                {statements.isLoading || documents.isLoading ? <Skeleton className="h-24" /> : items.length === 0 ? (
+                  <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
+                    {search || status !== 'all' || kind !== 'all' ? 'Nothing matches these filters.' : <>Nothing here yet.{canUpload && <> Drop statements or documents here, or click <button className="underline" onClick={() => setUploadOpen(true)}>Upload</button>.</>}</>}
+                  </div>
+                ) : (
+                  <ul className="divide-y rounded-lg border">
+                    {items.map((it) => it.kind === 'statement' ? (
+                      <StatementItem key={it.s.id} s={it.s} member={memberName(it.s.owner_member_id)} folder={selected === ALL && it.s.folder_id ? paths.get(it.s.folder_id) : undefined}
+                        canEdit={canManage || it.s.uploaded_by === session?.user.id}
+                        onRetry={() => retry.mutateAsync(it.s.id).then(() => toast.success(`${it.s.file_name} is back in the queue`)).catch((e) => toast.error(readableError(e)))}
+                        onMove={() => setDialog({ kind: 'moveStatement', statement: it.s })}
+                        onTrash={() => void run(actions.deleteStatement.mutateAsync(it.s.id), `Moved “${it.s.file_name}” to the trash`)} />
+                    ) : (
+                      <DocumentItem key={it.d.id} d={it.d} by={uploaderName(it.d.uploaded_by)} folder={selected === ALL && it.d.folder_id ? paths.get(it.d.folder_id) : undefined}
+                        canEdit={canManage || (canUpload && it.d.uploaded_by === session?.user.id)}
+                        onEdit={() => setDialog({ kind: 'editDoc', doc: it.d })}
+                        onDelete={() => void run(docActions.remove.mutateAsync({ id: it.d.id }), `Deleted “${it.d.file_name}”. Restore it from the trash for 30 days.`)} />
+                    ))}
+                  </ul>
+                )}
+              </>
             )}
           </section>
         </div>
@@ -178,7 +260,7 @@ export function FoldersPage() {
       <PickFolder open={dialog?.kind === 'move' || dialog?.kind === 'copy' || dialog?.kind === 'moveStatement'} folders={list} paths={paths}
         exclude={dialog?.kind === 'move' ? dialog.folder.id : undefined}
         title={dialog?.kind === 'move' ? `Move “${dialog.folder.name}”` : dialog?.kind === 'copy' ? `Copy “${dialog.folder.name}”` : dialog?.kind === 'moveStatement' ? `Move “${dialog.statement.file_name}”` : ''}
-        description={dialog?.kind === 'copy' ? 'Copies the folder, its subfolders and their sharing. Statements stay where they are: each PDF lives in one folder.' : undefined}
+        description={dialog?.kind === 'copy' ? 'Copies the folder, its subfolders and their sharing. Files stay where they are: each file lives in one folder.' : undefined}
         onClose={() => setDialog(null)}
         onPick={(parent) => {
           if (dialog?.kind === 'move') void run(actions.move.mutateAsync({ id: dialog.folder.id, parent }), 'Moved')
@@ -197,16 +279,20 @@ export function FoldersPage() {
         <RemoveLockDialog folder={dialog.folder} isOwner={isOwner} onClose={() => setDialog(null)}
           onRemove={(password) => run(lockActions.remove.mutateAsync({ folder: dialog.folder.id, password }), `Removed the password from “${dialog.folder.name}”`)} />
       )}
+      {dialog?.kind === 'editDoc' && (
+        <EditDialog doc={dialog.doc} folders={list.filter((f) => !lockedBy(f.id, list, locks.data)).map((f) => ({ id: f.id, path: paths.get(f.id) ?? f.name })).sort((a, b) => a.path.localeCompare(b.path))}
+          onClose={() => setDialog(null)} onSave={(p) => run(docActions.update.mutateAsync({ id: dialog.doc.id, patch: p }), 'Saved')} />
+      )}
       <Dialog open={dialog?.kind === 'delete'} onOpenChange={(o) => !o && setDialog(null)}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Move “{dialog?.kind === 'delete' ? dialog.folder.name : ''}” to the trash?</DialogTitle>
-            <DialogDescription>Its subfolders and every statement in them go too, with their transactions. You can restore them from the trash for 30 days; after that they’re removed for good.</DialogDescription>
+            <DialogDescription>Its subfolders and every statement in them go too, with their transactions. Documents in it move to “Not in a folder”. You can restore everything from the trash for 30 days; after that it’s removed for good.</DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialog(null)}>Cancel</Button>
             <Button variant="destructive" loading={actions.remove.isPending}
-              onClick={() => dialog?.kind === 'delete' && void run(actions.remove.mutateAsync(dialog.folder.id).then(() => setSelected(ROOT)), 'Moved to the trash')}>Move to trash</Button>
+              onClick={() => dialog?.kind === 'delete' && void run(actions.remove.mutateAsync(dialog.folder.id).then(() => setSelected(ALL)), 'Moved to the trash')}>Move to trash</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -216,6 +302,73 @@ export function FoldersPage() {
   function createFolder(parent: string | null, name: string) {
     return create.mutateAsync({ name, parent }).then((id) => { if (parent) setOpen((o) => new Set(o).add(parent)); setSelected(id) })
   }
+}
+
+function StatementItem({ s, member, folder, canEdit, onRetry, onMove, onTrash }: {
+  s: Statement; member: string; folder?: string; canEdit: boolean; onRetry: () => void; onMove: () => void; onTrash: () => void
+}) {
+  const step = STEPS.indexOf(s.status)
+  const bank = s.bank_hint ? BANKS[s.bank_hint as BankId]?.name : null
+  const canOpen = ['needs_review', 'done', 'failed'].includes(s.status)
+  return (
+    <li className="px-4 py-2.5 text-sm">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <FileText className="size-4 shrink-0 text-muted-foreground" />
+        <div className="min-w-0 flex-1">
+          {canOpen ? <Link to={`/statements/${s.id}`} className="block truncate font-medium hover:underline">{s.file_name}</Link> : <p className="truncate font-medium">{s.file_name}</p>}
+          <p className="truncate text-xs text-muted-foreground">Statement · {member}{folder ? ` · ${folder}` : ''}{bank ? ` · ${bank}` : ''}{s.last4_hint ? ` ••${s.last4_hint}` : ''} · {timeAgo(s.created_at)}</p>
+        </div>
+        <Badge variant={statusVariant(s.status)}>{s.status === 'done' && s.reviewed_at ? 'Approved' : STATUS_LABEL[s.status]}</Badge>
+        {(s.status === 'needs_review' || s.status === 'done') && <Button asChild variant={s.status === 'needs_review' ? 'outline' : 'ghost'} size="sm"><Link to={`/statements/${s.id}`}>{s.status === 'needs_review' ? 'Review' : `${s.txn_count ?? ''} rows`}</Link></Button>}
+        {canEdit && (s.status === 'failed' || s.status === 'needs_review') && <Button variant="ghost" size="sm" onClick={onRetry}><RotateCw /> Retry</Button>}
+        <DropdownMenu>
+          <DropdownMenuTrigger className="rounded p-1 hover:bg-accent" aria-label={`Actions for ${s.file_name}`}><MoreHorizontal className="size-4" /></DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {s.status !== 'uploading' && <DropdownMenuItem onSelect={() => void openStatementPdf(s.storage_path).catch((e) => toast.error(readableError(e)))}><ExternalLink /> Open PDF</DropdownMenuItem>}
+            {canEdit && <>
+              <DropdownMenuItem onSelect={onMove}><FolderInput /> Move to folder…</DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem variant="destructive" onSelect={onTrash}><Trash2 /> Move to trash</DropdownMenuItem>
+            </>}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+      {s.status !== 'failed' && s.status !== 'uploading' && s.status !== 'done' && (
+        <ol className="mt-2 flex gap-1 pl-7" aria-label="Progress">
+          {STEPS.map((st, i) => <li key={st} title={STATUS_LABEL[st]} className={cn('h-1 flex-1 rounded-full', i <= step ? (s.status === 'needs_review' && i === step ? 'bg-warning' : 'bg-foreground/70') : 'bg-muted')} />)}
+        </ol>
+      )}
+      {s.status_reason && s.status !== 'done' && <p className={cn('mt-1 pl-7 text-xs', s.status === 'failed' ? 'text-destructive' : 'text-muted-foreground')}>{s.status_reason}</p>}
+    </li>
+  )
+}
+
+function DocumentItem({ d, by, folder, canEdit, onEdit, onDelete }: { d: DocumentRow; by: string; folder?: string; canEdit: boolean; onEdit: () => void; onDelete: () => void }) {
+  const open = (download?: string) => void openDocument(d.storage_path, download).catch((e) => toast.error(readableError(e)))
+  return (
+    <li className="px-4 py-2.5 text-sm">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <DocIcon mime={d.mime_type} />
+        <div className="min-w-0 flex-1">
+          <button className="block max-w-full truncate text-left font-medium hover:underline" title={d.file_name} onClick={() => open()}>{d.file_name}</button>
+          <p className="truncate text-xs text-muted-foreground">Document · {by}{folder ? ` · ${folder}` : ''} · {bytes(d.size_bytes)} · {timeAgo(d.created_at)}{d.notes ? ` · ${d.notes}` : ''}</p>
+        </div>
+        <Badge variant="secondary">{DOC_TYPES[d.doc_type]}{d.tax_year ? ` · ${d.tax_year}` : ''}</Badge>
+        <DropdownMenu>
+          <DropdownMenuTrigger className="rounded p-1 hover:bg-accent" aria-label={`Actions for ${d.file_name}`}><MoreHorizontal className="size-4" /></DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={() => open()}><Eye /> Open</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => open(d.file_name)}><Download /> Download</DropdownMenuItem>
+            {canEdit && <>
+              <DropdownMenuItem onSelect={onEdit}><Pencil /> Edit details or move…</DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem variant="destructive" onSelect={onDelete}><Trash2 /> Delete</DropdownMenuItem>
+            </>}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    </li>
+  )
 }
 
 function FolderMenu({ f, onAction, locks, canManage, onRelock }: { f: Folder; onAction: (d: DialogState) => void; locks?: LockState; canManage: boolean; onRelock: () => void }) {
@@ -333,14 +486,26 @@ function ShareDialog({ folder, grants, members, memberName, actions, onClose, ca
   )
 }
 
-function TrashList({ hh, onRestore }: { hh: string; onRestore: (batch: string, name: string) => unknown }) {
+function TrashList({ hh, onRestore, docs, onRestoreDoc }: { hh: string; onRestore: (batch: string, name: string) => unknown; docs: DocumentRow[]; onRestoreDoc: (d: DocumentRow) => unknown }) {
   const trash = useTrash(hh)
   if (trash.error) return <Alert variant="error" title="Couldn’t load the trash">{readableError(trash.error)}</Alert>
   if (trash.isLoading) return <Skeleton className="h-24" />
-  if (!trash.data?.length) return <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">The trash is empty. Deleted folders and statements stay here for 30 days.</div>
+  if (!trash.data?.length && !docs.length) return <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">The trash is empty. Deleted folders, statements and documents stay here for 30 days.</div>
   return (
     <ul className="divide-y rounded-lg border">
-      {trash.data.map((t) => {
+      {docs.map((d) => {
+        const days = Math.max(0, 30 - Math.floor((Date.now() - new Date(d.deleted_at!).getTime()) / 86_400_000))
+        return (
+          <li key={d.id} className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm">
+            <DocIcon mime={d.mime_type} />
+            <span className="font-medium">{d.file_name}</span>
+            <span className="text-muted-foreground">Document · deleted {timeAgo(d.deleted_at!)}</span>
+            <span className={cn('text-muted-foreground', days <= 3 && 'text-destructive')}>Removed for good in {days} day{days === 1 ? '' : 's'}</span>
+            <Button size="sm" variant="outline" className="ml-auto" onClick={() => onRestoreDoc(d)}><RotateCcw /> Restore</Button>
+          </li>
+        )
+      })}
+      {(trash.data ?? []).map((t) => {
         const days = Math.max(0, Math.ceil((new Date(t.purge_at).getTime() - Date.now()) / 86_400_000))
         return (
           <li key={t.batch} className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm">

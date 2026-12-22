@@ -251,7 +251,7 @@ export function TransactionsPage() {
           <div className="rounded-lg border border-dashed p-12 text-center">
             <p className="font-medium">No transactions yet</p>
             <p className="mt-1 text-sm text-muted-foreground">They appear here once a statement is read. {role === 'viewer' || role === 'member' ? 'Statements shared with you show up too.' : ''}</p>
-            {canUpload && <Button asChild className="mt-4"><Link to="/upload"><Upload /> Upload statements</Link></Button>}
+            {canUpload && <Button asChild className="mt-4"><Link to="/files"><Upload /> Upload statements</Link></Button>}
           </div>
         ) : source.mode === 'server' && layout.groupBy ? (
           <ServerGroups source={source} col={layout.groupBy} lk={lk} onPick={(key) => patchLayout({ groupBy: null, filters: [...layout.filters, { col: layout.groupBy!, op: key === null ? 'is_null' : 'eq', value: key }] })} />

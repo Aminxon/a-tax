@@ -140,8 +140,9 @@ export function linkFor(e: ActivityEntry): string | null {
     case 'member': case 'invite': return '/members'
     case 'household': return '/settings/household'
     case 'profile': return '/settings'
-    case 'statement': return e.action === 'statement.deleted' ? '/folders' : `/statements/${e.object_id}`
-    case 'folder': return '/folders'
+    case 'statement': return e.action === 'statement.deleted' ? '/files' : `/statements/${e.object_id}`
+    case 'folder': return '/files'
+    case 'document': return '/files'
     case 'transaction': case 'view': return '/transactions'
     case 'report': return e.action === 'report.deleted' || !e.object_id ? '/reports' : `/reports/${e.object_id}`
     default: return null

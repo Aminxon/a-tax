@@ -1,9 +1,9 @@
 import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Loader2 } from 'lucide-react'
 import { NavLink, useLocation, useNavigate, useOutlet } from 'react-router-dom'
-import { LayoutDashboard, Table2, FolderTree, BarChart3, Users, Settings, Upload, FileText, FileArchive, PanelRight, PanelLeftClose, PanelLeftOpen, Moon, Sun, Monitor, LogOut, ChevronsUpDown, Plus, Check, Menu } from 'lucide-react'
+import { LayoutDashboard, Table2, FolderTree, BarChart3, Users, Settings, PanelRight, PanelLeftClose, PanelLeftOpen, Moon, Sun, Monitor, LogOut, ChevronsUpDown, Plus, Check, Menu } from 'lucide-react'
 import { useAuth } from './auth'
-import { useHousehold, useRole } from './household'
+import { useHousehold } from './household'
 import { useTheme } from './theme'
 import { useProfile } from '@/lib/queries'
 import { ROLE_LABEL } from '@/lib/types'
@@ -20,11 +20,8 @@ import { PageErrorBoundary } from '@/components/PageErrorBoundary'
 
 const NAV = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
-  { to: '/upload', label: 'Upload', icon: Upload },
+  { to: '/files', label: 'Files', icon: FolderTree },
   { to: '/transactions', label: 'Transactions', icon: Table2 },
-  { to: '/statements', label: 'Statements', icon: FileText },
-  { to: '/folders', label: 'Folders', icon: FolderTree },
-  { to: '/documents', label: 'Documents', icon: FileArchive },
   { to: '/reports', label: 'Reports', icon: BarChart3 },
   { to: '/members', label: 'Members', icon: Users },
   { to: '/settings', label: 'Settings', icon: Settings },
@@ -71,7 +68,6 @@ function HouseholdSwitcher({ compact }: { compact?: boolean }) {
 }
 
 function Sidebar({ onNavigate, collapsed, onToggle }: { onNavigate?: () => void; collapsed?: boolean; onToggle?: () => void }) {
-  const { canUpload } = useRole()
   return (
     <div className={cn('flex h-full flex-col gap-6 p-3', collapsed && 'items-stretch px-2')}>
       {collapsed
@@ -79,10 +75,10 @@ function Sidebar({ onNavigate, collapsed, onToggle }: { onNavigate?: () => void;
         : <Logo className="px-2 pt-1" />}
       <HouseholdSwitcher compact={collapsed} />
       <nav className="grid gap-0.5" aria-label="Main">
-        {NAV.filter((n) => n.to !== '/upload' || canUpload).map(({ to, label, icon: Icon, end }) => (
+        {NAV.map(({ to, label, icon: Icon, end }) => (
           <NavLink key={to} to={to} end={end} onClick={onNavigate} title={collapsed ? label : undefined} aria-label={collapsed ? label : undefined}
             className={({ isActive }) => cn('relative flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground', collapsed && 'justify-center px-0 py-2', isActive && 'bg-accent font-medium text-foreground')}>
-            <Icon className="size-4 shrink-0" />{!collapsed && label}{to === '/upload' && <UploadBadge dot={collapsed} />}
+            <Icon className="size-4 shrink-0" />{!collapsed && label}{to === '/files' && <UploadBadge dot={collapsed} />}
           </NavLink>
         ))}
       </nav>

@@ -124,6 +124,7 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
     const fresh: Row[] = picked.map((p) => ({
       id: crypto.randomUUID(), name: p.file.name, path: p.path, size: p.file.size, file: p.file,
       status: 'waiting', progress: 0, memberId: dest.memberId, folderId: dest.folderId,
+      ...(p.detection !== undefined ? { detection: p.detection } : {}),
     }))
     rowsRef.current = [...fresh, ...rowsRef.current]
     setRows(rowsRef.current)

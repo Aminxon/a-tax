@@ -91,7 +91,7 @@ Every table carries `household_id` and has row-level security forced on. Money i
 | Export transactions and reports (Excel, CSV, PDF) | ✓ | ✓ | ✓ what they see | ✓ |
 | Upload, edit and categorize transactions | ✓ | ✓ | ✓ own and shared folders | |
 | Add, rename and archive categories | ✓ | ✓ | | |
-| Save documents (Documents tab) | ✓ | ✓ | ✓ own and shared folders | view and download only |
+| Upload statements and documents (Files page) | ✓ | ✓ | ✓ own and shared folders | view and download only |
 | Lock a folder with a password, remove a lock | ✓ (remove without the password with MFA) | ✓ with the password | | |
 | Re-check duplicates and fix duplicate labels | ✓ | ✓ | | |
 | Offer this household's data for another household's reports | ✓ | | | |

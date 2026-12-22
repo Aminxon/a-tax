@@ -72,6 +72,8 @@ Choices made where the brief left room, newest last. Each one can be revisited.
 | 66 | 2026-12-22 | Documents are stored as-is, never parsed, in their own private bucket | They're kept for the record (returns, W-2s, letters); mixing them with statements would put them through the parser and the completeness checks. |
 | 67 | 2026-12-22 | Duplicate re-check reports three groups and changes nothing on its own | Confirmed, no longer duplicates (twin deleted) and possible new ones. A person ticks what to fix, so no row leaves the totals without someone deciding. Each run is logged with its counts. |
 | 68 | 2026-12-22 | Reports across households are read-only, need the data owner's offer and the other owner's acceptance, and either owner can end them at once | Households stay separate (no merged members, folders or PDFs). Only rows go across, never PDFs, documents or locked folders. |
+| 69 | 2026-12-22 | One Files page replaces Upload, Statements, Folders and Documents | People organise by folder; dropping files into the folder they belong in saves a step. Each file is shown as "Bank statement" or a document type before upload, so a W-2 never goes through the statement reader by mistake. Old links redirect. |
+| 70 | 2026-12-22 | The statement page can show both panes, transactions only, or the PDF only, remembered per device | Long descriptions and small PDF text both need room at different times. |
 
 ## Completeness checks (decision 4)
 

@@ -1,8 +1,9 @@
+import { statusVariant } from '@/lib/statements'
 import { useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
-import { ArrowLeft, Check, CircleAlert, Copy, ExternalLink, Pencil, Plus, RotateCcw, Trash2, X } from 'lucide-react'
+import { ArrowLeft, Check, CircleAlert, Columns2, Copy, ExternalLink, FileText, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Pencil, Plus, RotateCcw, Rows3, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { BANKS, type BankId } from '@a-tax/parser'
 import { useRole } from '@/app/household'
@@ -16,7 +17,6 @@ import {
 import { KIND_LABEL, STATUS_LABEL, money, parseMoney, type Category, type CategoryKind, type Statement, type Transaction, type TxnType } from '@/lib/types'
 import { canAddCategory, newCategory, NEW_CATEGORY } from '@/lib/newCategory'
 import { cn } from '@/lib/utils'
-import { statusVariant } from '@/features/statements/StatementsPage'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -49,6 +49,9 @@ function Review({ s, rows, rowsLoading, layout }: { s: Statement; rows?: Transac
   const categories = useCategories(s.household_id)
   // opened from a transaction in the grid: that row starts highlighted on the PDF
   const [selected, setSelected] = useState<string | null>(useSearchParams()[0].get('row'))
+  // both panes, transactions only, or the PDF only; remembered on this device
+  const [view, setViewState] = useState<'both' | 'rows' | 'pdf'>(() => { const v = localStorage.getItem('atax-review-view'); return v === 'rows' || v === 'pdf' ? v : 'both' })
+  const setView = (v: 'both' | 'rows' | 'pdf') => { setViewState(v); localStorage.setItem('atax-review-view', v) }
   const [editing, setEditing] = useState<Transaction | 'new' | null>(null)
   const [approving, setApproving] = useState(false)
   const [showRemoved, setShowRemoved] = useState(false)
@@ -95,7 +98,7 @@ function Review({ s, rows, rowsLoading, layout }: { s: Statement; rows?: Transac
 
   return (
     <>
-      <Link to="/statements" className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" /> Statements</Link>
+      <Link to="/files" className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" /> Files</Link>
       <PageHeader
         title={s.file_name}
         description={[bank && `${bank}${s.last4_hint ? ` ••${s.last4_hint}` : ''}`, s.period_start && `${fmtLong(s.period_start)} to ${fmtLong(s.period_end)}`].filter(Boolean).join(' · ') || undefined}
@@ -144,8 +147,13 @@ function Review({ s, rows, rowsLoading, layout }: { s: Statement; rows?: Transac
         </details>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <section aria-label="Transactions" className="min-w-0 rounded-lg border">
+      <div className="mb-2 flex items-center justify-end gap-1" role="group" aria-label="Layout">
+        {([['both', 'Both', Columns2], ['rows', 'Transactions only', Rows3], ['pdf', 'PDF only', FileText]] as const).map(([k, label, Icon]) => (
+          <Button key={k} size="sm" variant={view === k ? 'secondary' : 'ghost'} aria-pressed={view === k} onClick={() => setView(k)}><Icon /> {label}</Button>
+        ))}
+      </div>
+      <div className={cn('grid gap-4', view === 'both' && 'lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]')}>
+        <section aria-label="Transactions" className={cn('min-w-0 rounded-lg border', view === 'pdf' && 'hidden')}>
           <header className="flex flex-wrap items-center gap-2 border-b px-3 py-2 text-sm">
             <span className="font-medium">{live.length} transactions</span>
             {uncategorized > 0 && <Badge variant="outline">{uncategorized} without a category</Badge>}
@@ -154,6 +162,8 @@ function Review({ s, rows, rowsLoading, layout }: { s: Statement; rows?: Transac
             <span className="flex-1" />
             {removed.length > 0 && <Button variant="ghost" size="sm" onClick={() => setShowRemoved((v) => !v)}>{showRemoved ? 'Hide' : 'Show'} removed ({removed.length})</Button>}
             {canEdit && <Button variant="outline" size="sm" onClick={() => setEditing('new')}><Plus /> Add a missed row</Button>}
+            {view === 'both' && <Button variant="ghost" size="sm" className="hidden lg:inline-flex" onClick={() => setView('rows')} title="Hide the PDF for a wider view"><PanelRightClose /> Hide PDF</Button>}
+            {view === 'rows' && <Button variant="ghost" size="sm" onClick={() => setView('both')}><PanelRightOpen /> Show PDF</Button>}
           </header>
           {rowsLoading && <div className="grid gap-1 p-3">{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-10" />)}</div>}
           <div className="max-h-[70vh] overflow-auto">
@@ -194,7 +204,11 @@ function Review({ s, rows, rowsLoading, layout }: { s: Statement; rows?: Transac
           </div>
         </section>
 
-        <section aria-label="PDF" className="h-[75vh] overflow-hidden rounded-lg border lg:sticky lg:top-4">
+        <section aria-label="PDF" className={cn('relative overflow-hidden rounded-lg border lg:sticky lg:top-4', view === 'rows' && 'hidden', view === 'pdf' ? 'mx-auto h-[85vh] w-full max-w-4xl' : 'h-[75vh]')}>
+          <div className="absolute right-2 top-2 z-10 flex gap-1">
+            {view === 'both' && <Button variant="secondary" size="sm" className="hidden shadow lg:inline-flex" onClick={() => setView('pdf')} title="Hide the transactions for a bigger PDF"><PanelLeftClose /> Hide transactions</Button>}
+            {view === 'pdf' && <Button variant="secondary" size="sm" className="shadow" onClick={() => setView('both')}><PanelLeftOpen /> Show transactions</Button>}
+          </div>
           <PdfPane load={() => downloadStatementPdf(s.storage_path)} layout={layout} highlight={highlight} />
         </section>
       </div>
