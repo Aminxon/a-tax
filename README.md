@@ -8,7 +8,7 @@ Drop in bank statement PDFs; get every transaction stored, organized and ready f
 
 ```
                          ┌──────────────────────────── Browser (React SPA, Netlify CDN) ───────────────────────────┐
-                         │ sign-in + MFA · upload (TUS, resumable) · grid · review · reports · exports built here  │
+                         │ sign-in + MFA · upload (up to 50 MB)    · grid · review · reports · exports built here  │
                          └───────┬──────────────────────────────┬──────────────────────────────┬───────────────────┘
                      supabase-js │ queries under RLS            │ PDFs straight to Storage     │ /api/*
                                  ▼                              ▼                              ▼

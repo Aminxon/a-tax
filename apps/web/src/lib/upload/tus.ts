@@ -60,8 +60,10 @@ export function tusUpload(file: File, objectName: string, onProgress: (pct: numb
 }
 
 /**
- * Uploads a statement. Files up to 6 MB (nearly every bank statement) go in one request through
- * the official Supabase client, which handles every key type; larger files use resumable upload.
+ * Uploads a statement in one request through the official Supabase client, which handles every
+ * key type. Every file goes this way (the 50 MB limit is enforced first): the resumable endpoint
+ * rejected sign-in tokens on projects using the new key system ("400: Invalid Compact JWS"),
+ * so files over 6 MB failed while smaller ones worked.
  */
 export function uploadStatement(file: File, objectName: string, onProgress: (pct: number) => void, signal: AbortSignal): Promise<void> {
   return uploadFile(file, objectName, onProgress, signal, STATEMENT)
@@ -69,13 +71,14 @@ export function uploadStatement(file: File, objectName: string, onProgress: (pct
 
 /** Same as uploadStatement, for any private bucket and file type (the Documents library). */
 export async function uploadFile(file: File, objectName: string, onProgress: (pct: number) => void, signal: AbortSignal, target: UploadTarget): Promise<void> {
-  if (file.size > 6 * 1024 * 1024) return tusUpload(file, objectName, onProgress, signal, target)
+  if (file.size > 50 * 1024 * 1024) throw new Error('The file is too large for storage (50 MB limit).')
   if (signal.aborted) throw new DOMException('Cancelled', 'AbortError')
   onProgress(5)
   const { error } = await supabase.storage.from(target.bucket).upload(objectName, file, { contentType: target.contentType, upsert: false, cacheControl: '3600' })
   if (signal.aborted) throw new DOMException('Cancelled', 'AbortError')
   if (error) {
     const msg = error.message ?? ''
+    if (/jws|jwt|token|signature/i.test(msg)) throw new Error('Your sign-in has expired. Sign out, sign back in, then retry.')
     if (/already exists|duplicate/i.test(msg)) { onProgress(100); return } // finished on an earlier try
     if (/row-level security/i.test(msg)) throw new Error('Storage refused the file (no permission for this upload). Refresh the page and retry; if it keeps happening, sign out and back in.')
     if (/payload too large|maximum allowed size/i.test(msg)) throw new Error('The file is too large for storage (50 MB limit).')
