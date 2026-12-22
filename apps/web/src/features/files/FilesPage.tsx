@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
-  ChevronDown, ChevronRight, Copy, Download, ExternalLink, Eye, FileText, Files, Folder as FolderIcon, FolderInput, FolderPlus, KeyRound, Lock, LockOpen,
+  CheckSquare, ChevronDown, ChevronRight, Copy, Download, ExternalLink, Eye, FileText, Files, Folder as FolderIcon, FolderInput, FolderPlus, KeyRound, Lock, LockOpen,
   MoreHorizontal, Pencil, RotateCcw, RotateCw, Search, Share2, Table2, Trash2, Upload, BarChart3,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -34,6 +34,8 @@ type DialogState =
   | { kind: 'share'; folder: Folder }
   | { kind: 'delete'; folder: Folder }
   | { kind: 'moveStatement'; statement: Statement }
+  | { kind: 'moveMany' }
+  | { kind: 'deleteMany'; step: 1 | 2 }
   | { kind: 'lock' | 'unlockLock'; folder: Folder }
   | { kind: 'editDoc'; doc: DocumentRow }
   | null
@@ -85,6 +87,11 @@ export function FilesPage() {
   useEffect(() => { if (linked && STATUS_TABS.some((t) => t.key === linked)) { setStatus(linked); setKind('all'); setSelected(ALL) } }, [linked])
   const [uploadOpen, setUploadOpen] = useState(false)
   const [pickToken, setPickToken] = useState(0)
+  // bulk selection: keys are "s:<statement id>" or "d:<document id>"
+  const [selecting, setSelecting] = useState(false)
+  const [picked, setPicked] = useState<Set<string>>(new Set())
+  const [confirmText, setConfirmText] = useState('')
+  const [bulkBusy, setBulkBusy] = useState(false)
   const [over, setOver] = useState(false)
 
   const list = useMemo(() => folders.data ?? [], [folders.data])
@@ -120,6 +127,32 @@ export function FilesPage() {
     ...shownStatements.map((s) => ({ kind: 'statement' as const, at: s.created_at, s })),
     ...shownDocs.map((d) => ({ kind: 'document' as const, at: d.created_at, d })),
   ].sort((a, b) => b.at.localeCompare(a.at))
+  const canEditStatement = (st: Statement) => canManage || st.uploaded_by === session?.user.id
+  const canEditDoc = (d: DocumentRow) => canManage || (canUpload && d.uploaded_by === session?.user.id)
+  const selectable = items.filter((it) => (it.kind === 'statement' ? canEditStatement(it.s) : canEditDoc(it.d))).map((it) => (it.kind === 'statement' ? `s:${it.s.id}` : `d:${it.d.id}`))
+  // only what's still on screen counts, so a filter change never acts on hidden files
+  const chosen = selectable.filter((k) => picked.has(k))
+  const toggle = (k: string) => setPicked((p) => { const n = new Set(p); if (n.has(k)) n.delete(k); else n.add(k); return n })
+  const stopSelecting = () => { setSelecting(false); setPicked(new Set()) }
+  const bulk = async (verb: string, one: (kind: 's' | 'd', id: string) => Promise<unknown>) => {
+    setBulkBusy(true)
+    let ok = 0; const bad: string[] = []
+    for (const k of chosen) {
+      const [kind, id] = k.split(':') as ['s' | 'd', string]
+      try { await one(kind, id); ok++ } catch (e) { bad.push(readableError(e)) }
+    }
+    setBulkBusy(false); setDialog(null); setConfirmText('')
+    if (ok) toast.success(`${verb} ${ok} file${ok === 1 ? '' : 's'}`)
+    if (bad.length) toast.error(`${bad.length} file${bad.length === 1 ? '' : 's'} couldn’t be changed: ${bad[0]}`)
+    stopSelecting()
+  }
+  const moveChosen = (folder: string | null) => bulk('Moved', (kind, id) => {
+    if (kind === 's') { const st = statements.data!.find((x) => x.id === id)!; return actions.moveStatement.mutateAsync({ id, owner: st.owner_member_id, folder }) }
+    return docActions.update.mutateAsync({ id, patch: { folder_id: folder } })
+  })
+  const deleteChosen = () => bulk('Moved to the trash:', (kind, id) => (kind === 's' ? actions.deleteStatement.mutateAsync(id) : docActions.remove.mutateAsync({ id })))
+  const nChosenStatements = chosen.filter((k) => k.startsWith('s:')).length
+
   const statusCount = (k: string) => (statements.data ?? []).filter((s) => inPlace(s.folder_id, selected) && STATUS_TABS.find((t) => t.key === k)!.match(s.status)).length
 
   const onDrop = (e: React.DragEvent) => {
@@ -223,7 +256,8 @@ export function FilesPage() {
                       {STATUS_TABS.map((t) => <option key={t.key} value={t.key}>{t.label}{t.key !== 'all' ? ` (${statusCount(t.key)})` : ''}</option>)}
                     </select>
                   )}
-                  <div className="relative ml-auto">
+                  {selectable.length > 0 && !selecting && <Button variant="outline" size="sm" className="ml-auto" onClick={() => setSelecting(true)}><CheckSquare /> Select</Button>}
+                  <div className={cn('relative', (selectable.length === 0 || selecting) && 'ml-auto')}>
                     <Search className="pointer-events-none absolute left-2.5 top-2 size-4 text-muted-foreground" />
                     <Input className="h-8 w-56 pl-8" placeholder="Search files" aria-label="Search files" value={search} onChange={(e) => setSearch(e.target.value)} />
                   </div>
@@ -233,22 +267,37 @@ export function FilesPage() {
                   <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
                     {search || status !== 'all' || kind !== 'all' ? 'Nothing matches these filters.' : <>Nothing here yet.{canUpload && <> Drop statements or documents here, or click <button className="underline" onClick={() => setUploadOpen(true)}>Upload</button>.</>}</>}
                   </div>
-                ) : (
+                ) : (<>
+                  {selecting && (
+                    <div className="sticky top-0 z-10 mb-2 flex flex-wrap items-center gap-2 rounded-lg border bg-background px-3 py-2 text-sm shadow-sm" role="toolbar" aria-label="Selected files">
+                      <label className="flex items-center gap-2">
+                        <input type="checkbox" className="size-4" aria-label="Select all shown" checked={chosen.length > 0 && chosen.length === selectable.length}
+                          ref={(el) => { if (el) el.indeterminate = chosen.length > 0 && chosen.length < selectable.length }}
+                          onChange={(e) => setPicked(e.target.checked ? new Set(selectable) : new Set())} />
+                        {chosen.length ? `${chosen.length} selected` : 'Select all'}
+                      </label>
+                      <div className="ml-auto flex flex-wrap gap-2">
+                        <Button size="sm" variant="outline" disabled={!chosen.length || bulkBusy} onClick={() => setDialog({ kind: 'moveMany' })}><FolderInput /> Move to folder…</Button>
+                        <Button size="sm" variant="outline" className="text-destructive" disabled={!chosen.length || bulkBusy} onClick={() => { setConfirmText(''); setDialog({ kind: 'deleteMany', step: 1 }) }}><Trash2 /> Delete…</Button>
+                        <Button size="sm" variant="ghost" onClick={stopSelecting}>Done</Button>
+                      </div>
+                    </div>
+                  )}
                   <ul className="divide-y rounded-lg border">
                     {items.map((it) => it.kind === 'statement' ? (
                       <StatementItem key={it.s.id} s={it.s} member={memberName(it.s.owner_member_id)} folder={selected === ALL && it.s.folder_id ? paths.get(it.s.folder_id) : undefined}
-                        canEdit={canManage || it.s.uploaded_by === session?.user.id}
+                        canEdit={canEditStatement(it.s)} select={selecting && canEditStatement(it.s) ? { checked: picked.has(`s:${it.s.id}`), toggle: () => toggle(`s:${it.s.id}`) } : undefined}
                         onRetry={() => retry.mutateAsync(it.s.id).then(() => toast.success(`${it.s.file_name} is back in the queue`)).catch((e) => toast.error(readableError(e)))}
                         onMove={() => setDialog({ kind: 'moveStatement', statement: it.s })}
                         onTrash={() => void run(actions.deleteStatement.mutateAsync(it.s.id), `Moved “${it.s.file_name}” to the trash`)} />
                     ) : (
                       <DocumentItem key={it.d.id} d={it.d} by={uploaderName(it.d.uploaded_by)} folder={selected === ALL && it.d.folder_id ? paths.get(it.d.folder_id) : undefined}
-                        canEdit={canManage || (canUpload && it.d.uploaded_by === session?.user.id)}
+                        canEdit={canEditDoc(it.d)} select={selecting && canEditDoc(it.d) ? { checked: picked.has(`d:${it.d.id}`), toggle: () => toggle(`d:${it.d.id}`) } : undefined}
                         onEdit={() => setDialog({ kind: 'editDoc', doc: it.d })}
                         onDelete={() => void run(docActions.remove.mutateAsync({ id: it.d.id }), `Deleted “${it.d.file_name}”. Restore it from the trash for 30 days.`)} />
                     ))}
                   </ul>
-                )}
+                </>)}
               </>
             )}
           </section>
@@ -261,16 +310,47 @@ export function FilesPage() {
         onSubmit={(name) => dialog?.kind === 'new' && run(createFolder(dialog.parent, name), `Created “${name}”`)} />
       <NameDialog open={dialog?.kind === 'rename'} title="Rename folder" initial={dialog?.kind === 'rename' ? dialog.folder.name : ''} submit="Rename" onClose={() => setDialog(null)}
         onSubmit={(name) => dialog?.kind === 'rename' && run(actions.rename.mutateAsync({ id: dialog.folder.id, name }), `Renamed to “${name}”`)} />
-      <PickFolder open={dialog?.kind === 'move' || dialog?.kind === 'copy' || dialog?.kind === 'moveStatement'} folders={list} paths={paths}
+      <PickFolder open={dialog?.kind === 'move' || dialog?.kind === 'copy' || dialog?.kind === 'moveStatement' || dialog?.kind === 'moveMany'} folders={list} paths={paths}
         exclude={dialog?.kind === 'move' ? dialog.folder.id : undefined}
-        title={dialog?.kind === 'move' ? `Move “${dialog.folder.name}”` : dialog?.kind === 'copy' ? `Copy “${dialog.folder.name}”` : dialog?.kind === 'moveStatement' ? `Move “${dialog.statement.file_name}”` : ''}
+        title={dialog?.kind === 'move' ? `Move “${dialog.folder.name}”` : dialog?.kind === 'copy' ? `Copy “${dialog.folder.name}”` : dialog?.kind === 'moveStatement' ? `Move “${dialog.statement.file_name}”` : dialog?.kind === 'moveMany' ? `Move ${chosen.length} file${chosen.length === 1 ? '' : 's'}` : ''}
         description={dialog?.kind === 'copy' ? 'Copies the folder, its subfolders and their sharing. Files stay where they are: each file lives in one folder.' : undefined}
         onClose={() => setDialog(null)}
         onPick={(parent) => {
           if (dialog?.kind === 'move') void run(actions.move.mutateAsync({ id: dialog.folder.id, parent }), 'Moved')
           if (dialog?.kind === 'copy') void run(actions.copy.mutateAsync({ id: dialog.folder.id, parent }), 'Copied')
+          if (dialog?.kind === 'moveMany') void moveChosen(parent)
           if (dialog?.kind === 'moveStatement') void run(actions.moveStatement.mutateAsync({ id: dialog.statement.id, owner: dialog.statement.owner_member_id, folder: parent }), 'Moved')
         }} />
+      <Dialog open={dialog?.kind === 'deleteMany'} onOpenChange={(o) => { if (!o && !bulkBusy) setDialog(null) }}>
+        <DialogContent>
+          {dialog?.kind === 'deleteMany' && dialog.step === 1 ? (<>
+            <DialogHeader>
+              <DialogTitle>Delete {chosen.length} file{chosen.length === 1 ? '' : 's'}?</DialogTitle>
+              <DialogDescription>
+                {nChosenStatements > 0 && <>{nChosenStatements} statement{nChosenStatements === 1 ? '' : 's'} and {nChosenStatements === 1 ? 'its' : 'their'} transactions will leave every report. </>}
+                {chosen.length - nChosenStatements > 0 && <>{chosen.length - nChosenStatements} document{chosen.length - nChosenStatements === 1 ? '' : 's'} will be removed. </>}
+                Everything goes to the Trash, where it can be restored for 30 days.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setDialog(null)}>Cancel</Button>
+              <Button variant="destructive" onClick={() => setDialog({ kind: 'deleteMany', step: 2 })}>Continue</Button>
+            </DialogFooter>
+          </>) : (<>
+            <DialogHeader>
+              <DialogTitle>Are you sure?</DialogTitle>
+              <DialogDescription>To confirm, type <strong>DELETE</strong> below. This deletes {chosen.length} file{chosen.length === 1 ? '' : 's'}.</DialogDescription>
+            </DialogHeader>
+            <Input autoFocus aria-label="Type DELETE to confirm" value={confirmText} onChange={(e) => setConfirmText(e.target.value)} placeholder="DELETE" />
+            <DialogFooter>
+              <Button variant="outline" disabled={bulkBusy} onClick={() => setDialog(null)}>Cancel</Button>
+              <Button variant="destructive" loading={bulkBusy} disabled={confirmText.trim().toUpperCase() !== 'DELETE'} onClick={() => void deleteChosen()}>
+                Delete {chosen.length} file{chosen.length === 1 ? '' : 's'}
+              </Button>
+            </DialogFooter>
+          </>)}
+        </DialogContent>
+      </Dialog>
       {dialog?.kind === 'share' && (
         <ShareDialog folder={dialog.folder} grants={sharesOf(dialog.folder.id)} members={(members.data ?? []).filter((m) => m.role === 'member' || m.role === 'viewer')}
           memberName={memberName} actions={actions} onClose={() => setDialog(null)} canManage={canManage} />
@@ -308,8 +388,12 @@ export function FilesPage() {
   }
 }
 
-function StatementItem({ s, member, folder, canEdit, onRetry, onMove, onTrash }: {
-  s: Statement; member: string; folder?: string; canEdit: boolean; onRetry: () => void; onMove: () => void; onTrash: () => void
+interface Selectable { checked: boolean; toggle: () => void }
+const SelectBox = ({ select, name }: { select?: Selectable; name: string }) =>
+  select ? <input type="checkbox" className="size-4 shrink-0" aria-label={`Select ${name}`} checked={select.checked} onChange={select.toggle} /> : null
+
+function StatementItem({ s, member, folder, canEdit, select, onRetry, onMove, onTrash }: {
+  s: Statement; member: string; folder?: string; canEdit: boolean; select?: Selectable; onRetry: () => void; onMove: () => void; onTrash: () => void
 }) {
   const step = STEPS.indexOf(s.status)
   const bank = s.bank_hint ? BANKS[s.bank_hint as BankId]?.name : null
@@ -317,6 +401,7 @@ function StatementItem({ s, member, folder, canEdit, onRetry, onMove, onTrash }:
   return (
     <li className="px-4 py-2.5 text-sm">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <SelectBox select={select} name={s.file_name} />
         <FileText className="size-4 shrink-0 text-muted-foreground" />
         <div className="min-w-0 flex-1">
           {canOpen ? <Link to={`/statements/${s.id}`} className="block truncate font-medium hover:underline">{s.file_name}</Link> : <p className="truncate font-medium">{s.file_name}</p>}
@@ -347,11 +432,12 @@ function StatementItem({ s, member, folder, canEdit, onRetry, onMove, onTrash }:
   )
 }
 
-function DocumentItem({ d, by, folder, canEdit, onEdit, onDelete }: { d: DocumentRow; by: string; folder?: string; canEdit: boolean; onEdit: () => void; onDelete: () => void }) {
+function DocumentItem({ d, by, folder, canEdit, select, onEdit, onDelete }: { d: DocumentRow; by: string; folder?: string; canEdit: boolean; select?: Selectable; onEdit: () => void; onDelete: () => void }) {
   const open = (download?: string) => void openDocument(d.storage_path, download).catch((e) => toast.error(readableError(e)))
   return (
     <li className="px-4 py-2.5 text-sm">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <SelectBox select={select} name={d.file_name} />
         <DocIcon mime={d.mime_type} />
         <div className="min-w-0 flex-1">
           <button className="block max-w-full truncate text-left font-medium hover:underline" title={d.file_name} onClick={() => open()}>{d.file_name}</button>
