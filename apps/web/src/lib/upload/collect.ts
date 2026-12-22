@@ -3,7 +3,7 @@ import { unzip } from 'fflate'
 export const MAX_FILE_BYTES = 50 * 1024 * 1024
 export const MAX_ZIP_BYTES = 500 * 1024 * 1024
 
-export interface Picked { file: File; path: string; detection?: import('@a-tax/parser').Detection | null }
+export interface Picked { file: File; path: string; detection?: import('@a-tax/parser').Detection | null; /** a name the person typed, used instead of the file's own */ name?: string }
 export interface Skipped { name: string; reason: string }
 
 const isZip = (f: File) => /\.zip$/i.test(f.name) || f.type === 'application/zip' || f.type === 'application/x-zip-compressed'

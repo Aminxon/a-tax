@@ -161,9 +161,8 @@ function UserMenu() {
 
 export function AppLayout() {
   const desktop = useMediaQuery('(min-width: 1024px)')
-  // Spreadsheet pages use the full width, with the activity panel closed unless the person opens it there.
-  const path = useLocation().pathname
-  const wide = path.startsWith('/transactions') || /^\/statements\/[^/]+/.test(path)
+  // Every page uses the full width, like Transactions, with the activity panel closed unless the person opens it.
+  const wide = true
   const [panelNormal, setPanelNormal] = useState(() => localStorage.getItem('atax-activity') !== 'closed')
   const [panelWide, setPanelWide] = useState(() => localStorage.getItem('atax-activity-wide') === 'open')
   const panelOpen = wide ? panelWide : panelNormal

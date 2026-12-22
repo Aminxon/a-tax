@@ -74,6 +74,8 @@ Choices made where the brief left room, newest last. Each one can be revisited.
 | 68 | 2026-12-22 | Reports across households are read-only, need the data owner's offer and the other owner's acceptance, and either owner can end them at once | Households stay separate (no merged members, folders or PDFs). Only rows go across, never PDFs, documents or locked folders. |
 | 69 | 2026-12-22 | One Files page replaces Upload, Statements, Folders and Documents | People organise by folder; dropping files into the folder they belong in saves a step. Each file is shown as "Bank statement" or a document type before upload, so a W-2 never goes through the statement reader by mistake. Old links redirect. |
 | 70 | 2026-12-22 | The statement page can show both panes, transactions only, or the PDF only, remembered per device | Long descriptions and small PDF text both need room at different times. |
+| 71 | 2026-12-22 | Every page uses the full width, like Transactions | Narrow centered pages cut off names and wasted wide screens. Dialogs and short forms keep their own width. |
+| 72 | 2026-12-22 | Documents can have a type the household names itself and a name typed before upload | A fixed type list can't cover every paper (K-1, business license). The type is a free label (up to 60 characters) next to the built-in type, which stays "Other", so filters and old data keep working. Renaming keeps the original file extension. |
 
 ## Completeness checks (decision 4)
 

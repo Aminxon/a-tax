@@ -11,7 +11,7 @@ import { PageHeader } from '@/app/Layout'
 import { useMembers } from '@/lib/queries'
 import { folderPaths, openStatementPdf, statusVariant, useCreateFolder, useFolders, useRetryStatement, useStatements } from '@/lib/statements'
 import { lockedBy, useFolderActions, useGrants, useLockActions, useLocks, useTrash, type Grant, type LockState } from '@/lib/folders'
-import { DOC_TYPES, openDocument, useDocumentActions, useDocuments, type DocumentRow } from '@/lib/documents'
+import { openDocument, useDocumentActions, useDocuments, type DocumentRow, typeName, useTypeLabels } from '@/lib/documents'
 import { readableError } from '@/lib/errors'
 import { ROLE_LABEL, STATUS_LABEL, type Folder, type Role, type Statement, type StatementStatus } from '@/lib/types'
 import { BANKS, type BankId } from '@a-tax/parser'
@@ -60,6 +60,7 @@ export function FilesPage() {
   const folders = useFolders(hh)
   const statements = useStatements(hh)
   const documents = useDocuments(hh)
+  const typeLabels = useTypeLabels(hh)
   const grants = useGrants(hh)
   const trash = useTrash(hh)
   const deletedDocs = useDocuments(hh, true)
@@ -111,7 +112,7 @@ export function FilesPage() {
   const shownStatements = kind === 'documents' ? [] : (statements.data ?? []).filter((s) => inPlace(s.folder_id, selected)
     && STATUS_TABS.find((t) => t.key === status)!.match(s.status) && (!q || s.file_name.toLowerCase().includes(q)))
   const shownDocs = kind === 'statements' || status !== 'all' ? [] : (documents.data ?? []).filter((d) => inPlace(d.folder_id, selected)
-    && (!q || `${d.file_name} ${d.notes ?? ''} ${DOC_TYPES[d.doc_type]} ${d.tax_year ?? ''}`.toLowerCase().includes(q)))
+    && (!q || `${d.file_name} ${d.notes ?? ''} ${typeName(d)} ${d.tax_year ?? ''}`.toLowerCase().includes(q)))
   const items = [
     ...shownStatements.map((s) => ({ kind: 'statement' as const, at: s.created_at, s })),
     ...shownDocs.map((d) => ({ kind: 'document' as const, at: d.created_at, d })),
@@ -280,7 +281,7 @@ export function FilesPage() {
           onRemove={(password) => run(lockActions.remove.mutateAsync({ folder: dialog.folder.id, password }), `Removed the password from “${dialog.folder.name}”`)} />
       )}
       {dialog?.kind === 'editDoc' && (
-        <EditDialog doc={dialog.doc} folders={list.filter((f) => !lockedBy(f.id, list, locks.data)).map((f) => ({ id: f.id, path: paths.get(f.id) ?? f.name })).sort((a, b) => a.path.localeCompare(b.path))}
+        <EditDialog doc={dialog.doc} labels={typeLabels.data ?? []} folders={list.filter((f) => !lockedBy(f.id, list, locks.data)).map((f) => ({ id: f.id, path: paths.get(f.id) ?? f.name })).sort((a, b) => a.path.localeCompare(b.path))}
           onClose={() => setDialog(null)} onSave={(p) => run(docActions.update.mutateAsync({ id: dialog.doc.id, patch: p }), 'Saved')} />
       )}
       <Dialog open={dialog?.kind === 'delete'} onOpenChange={(o) => !o && setDialog(null)}>
@@ -353,7 +354,7 @@ function DocumentItem({ d, by, folder, canEdit, onEdit, onDelete }: { d: Documen
           <button className="block max-w-full truncate text-left font-medium hover:underline" title={d.file_name} onClick={() => open()}>{d.file_name}</button>
           <p className="truncate text-xs text-muted-foreground">Document · {by}{folder ? ` · ${folder}` : ''} · {bytes(d.size_bytes)} · {timeAgo(d.created_at)}{d.notes ? ` · ${d.notes}` : ''}</p>
         </div>
-        <Badge variant="secondary">{DOC_TYPES[d.doc_type]}{d.tax_year ? ` · ${d.tax_year}` : ''}</Badge>
+        <Badge variant="secondary">{typeName(d)}{d.tax_year ? ` · ${d.tax_year}` : ''}</Badge>
         <DropdownMenu>
           <DropdownMenuTrigger className="rounded p-1 hover:bg-accent" aria-label={`Actions for ${d.file_name}`}><MoreHorizontal className="size-4" /></DropdownMenuTrigger>
           <DropdownMenuContent align="end">

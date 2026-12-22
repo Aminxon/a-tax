@@ -281,3 +281,17 @@ describe('document activity', () => {
     expect((await q(owner, `select id from public.activity_log where action = 'document.updated' and object_id = $1`, [r.document_id])).length).toBe(1)
   })
 })
+
+describe('custom document types and names', () => {
+  it('saves a custom type and name, lists the household’s types, and logs a change', async () => {
+    const r = (await run(member, `select * from public.begin_document($1,'My K-1 for 2025.pdf',100,'application/pdf',$2,'other',2025,null,'K-1 partnership')`, [hh, sha(888)]))[0]
+    await run(member, `insert into storage.objects (bucket_id, name, owner, metadata) values ('documents', $1, $2, '{}')`, [r.storage_path, member.id])
+    await run(member, 'select public.finish_document($1)', [r.document_id])
+    expect((await q(viewer, 'select file_name, type_label from public.documents where id = $1', [r.document_id]))[0]).toEqual({ file_name: 'My K-1 for 2025.pdf', type_label: 'K-1 partnership' })
+    expect(await q(viewer, 'select label from public.document_type_labels($1)', [hh])).toEqual([{ label: 'K-1 partnership' }])
+    expect(await q(other, 'select label from public.document_type_labels($1)', [hh])).toEqual([])
+    await run(member, `select public.update_document($1, '{"type_label": "Schedule K-1"}')`, [r.document_id])
+    const [log] = await q<{ before: unknown; after: unknown }>(owner, `select before, after from public.activity_log where action = 'document.updated' and object_id = $1`, [r.document_id])
+    expect(log).toEqual({ before: { type_label: 'K-1 partnership' }, after: { type_label: 'Schedule K-1' } })
+  })
+})

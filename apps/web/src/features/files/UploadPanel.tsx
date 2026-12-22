@@ -7,7 +7,8 @@ import { useMembers } from '@/lib/queries'
 import { collect, type Picked } from '@/lib/upload/collect'
 import { detectInBrowser } from '@/lib/upload/detect'
 import { pool } from '@/lib/upload/checks'
-import { DOC_TYPE_LIST, guessFromName, mimeOf, useDocumentActions, type DocType } from '@/lib/documents'
+import { guessFromName, mimeOf, useDocumentActions, useTypeLabels, withExtension } from '@/lib/documents'
+import { TypePicker, type TypeChoice } from './documentParts'
 import { readableError } from '@/lib/errors'
 import { STATUS_LABEL } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -16,9 +17,9 @@ import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { useUploads, type Row } from '@/features/upload/UploadManager'
 
-/** What a file is saved as: a bank statement (read into transactions) or a kept document. */
-export type SaveAs = 'statement' | DocType
-interface Staged { key: string; picked: Picked; saveAs: SaveAs; year: number | null; reading: boolean; error: string | null; pct: number; done: boolean; hint?: string }
+/** What a file is saved as: a bank statement (read into transactions) or a kept document of some type. */
+interface Staged { key: string; picked: Picked; saveAs: TypeChoice; name: string; year: number | null; reading: boolean; error: string | null; pct: number; done: boolean; hint?: string }
+const baseName = (n: string) => n.replace(/\.[a-z0-9]{1,5}$/i, '')
 
 const fmtSize = (b: number) => (b < 1048576 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1048576).toFixed(1)} MB`)
 const selectCls = 'h-8 rounded-md border bg-transparent px-2 text-sm'
@@ -33,8 +34,8 @@ export function useStaging() {
     setSkipped((s) => [...skipped, ...s])
     const fresh: Staged[] = [
       // PDFs start as statements unless the name says otherwise (W-2, 1099, tax return…); the first page decides below
-      ...picked.map((p) => { const g = guessFromName(p.file.name); return { key: crypto.randomUUID(), picked: p, saveAs: (g.type === 'other' ? 'statement' : g.type) as SaveAs, year: g.year, reading: g.type === 'other', error: null, pct: 0, done: false } }),
-      ...others.map((p) => { const g = guessFromName(p.file.name); return { key: crypto.randomUUID(), picked: p, saveAs: g.type as SaveAs, year: g.year, reading: false, error: mimeOf(p.file) ? null : 'This kind of file isn’t accepted', pct: 0, done: false } }),
+      ...picked.map((p) => { const g = guessFromName(p.file.name); return { key: crypto.randomUUID(), picked: p, name: baseName(p.file.name), saveAs: { type: g.type === 'other' ? 'statement' as const : g.type, label: null }, year: g.year, reading: g.type === 'other', error: null, pct: 0, done: false } }),
+      ...others.map((p) => { const g = guessFromName(p.file.name); return { key: crypto.randomUUID(), picked: p, name: baseName(p.file.name), saveAs: { type: g.type, label: null }, year: g.year, reading: false, error: mimeOf(p.file) ? null : 'This kind of file isn’t accepted', pct: 0, done: false } }),
     ]
     if (!fresh.length && !skipped.length) toast.error('No files found in what you dropped')
     setStaged((s) => [...s, ...fresh])
@@ -60,24 +61,26 @@ export function UploadPanel({ hh, folderId, folderLabel, staging, onClose }: {
   const owner = memberId || me?.id || ''
   const { rows, add, retry, cancel, clearFinished, active } = useUploads()
   const docs = useDocumentActions(hh)
+  const labels = useTypeLabels(hh).data ?? []
   const [saving, setSaving] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const dirInput = useRef<HTMLInputElement>(null)
   const { staged, setStaged, patch, take, skipped, setSkipped } = staging
-  const ready = staged.filter((s) => !s.error && !s.done && !s.reading)
-  const nStatements = ready.filter((s) => s.saveAs === 'statement').length
+  const ready = staged.filter((s) => !s.error && !s.done && !s.reading && !(s.saveAs.typing && !s.saveAs.label?.trim()))
+  const nStatements = ready.filter((s) => s.saveAs.type === 'statement').length
 
   const save = async () => {
     setSaving(true)
-    const st = ready.filter((s) => s.saveAs === 'statement')
+    const st = ready.filter((s) => s.saveAs.type === 'statement')
     if (st.length) {
-      add(st.map((s) => s.picked), { householdId: hh, memberId: owner, folderId, canAssignOthers: canManage })
+      add(st.map((s) => ({ ...s.picked, name: withExtension(s.name, s.picked.file.name) })), { householdId: hh, memberId: owner, folderId, canAssignOthers: canManage })
       setStaged((list) => list.filter((x) => !st.some((s) => s.key === x.key)))
     }
     let ok = 0
-    for (const d of ready.filter((s) => s.saveAs !== 'statement')) {
+    for (const d of ready.filter((s) => s.saveAs.type !== 'statement')) {
       try {
-        await docs.upload.mutateAsync({ doc: { file: d.picked.file, type: d.saveAs as DocType, year: d.year, folder: folderId }, onProgress: (pct) => patch(d.key, { pct }), signal: new AbortController().signal })
+        const t = d.saveAs.type === 'statement' ? 'other' : d.saveAs.type
+        await docs.upload.mutateAsync({ doc: { file: d.picked.file, type: t, label: d.saveAs.label, name: d.name, year: d.year, folder: folderId }, onProgress: (pct) => patch(d.key, { pct }), signal: new AbortController().signal })
         patch(d.key, { done: true }); ok++
       } catch (e) { patch(d.key, { error: readableError(e) }) }
     }
@@ -107,20 +110,21 @@ export function UploadPanel({ hh, folderId, folderLabel, staging, onClose }: {
           <ul className="max-h-80 divide-y overflow-y-auto rounded-md border">
             {staged.map((s) => (
               <li key={s.key} className="flex flex-wrap items-center gap-2 px-3 py-2">
-                <span className="min-w-48 flex-1 truncate" title={s.picked.path}>{s.picked.path} <span className="text-xs text-muted-foreground">{fmtSize(s.picked.file.size)}</span>
-                  {s.picked.detection?.bankName && <span className="text-xs text-muted-foreground"> · {s.picked.detection.bankName}{s.picked.detection.last4 ? ` ••${s.picked.detection.last4}` : ''}</span>}</span>
+                <span className="flex min-w-56 flex-1 items-center gap-1.5">
+                  <Input className="h-8 min-w-0 flex-1" aria-label={`Name for ${s.picked.file.name}`} title={s.picked.path} value={s.name} maxLength={200} disabled={saving}
+                    onChange={(e) => patch(s.key, { name: e.target.value })} />
+                  <span className="shrink-0 text-xs text-muted-foreground">{/\.[a-z0-9]{1,5}$/i.exec(s.picked.file.name)?.[0]} · {fmtSize(s.picked.file.size)}
+                    {s.picked.detection?.bankName && <> · {s.picked.detection.bankName}{s.picked.detection.last4 ? ` ••${s.picked.detection.last4}` : ''}</>}</span>
+                </span>
                 {s.reading ? <span className="flex items-center gap-1 text-xs text-muted-foreground"><Loader2 className="size-3 animate-spin" /> Reading</span> : (
-                  <select className={selectCls} aria-label={`Save ${s.picked.file.name} as`} value={s.saveAs} disabled={saving || Boolean(s.error && !mimeOf(s.picked.file))}
-                    onChange={(e) => patch(s.key, { saveAs: e.target.value as SaveAs })}>
-                    {/\.pdf$/i.test(s.picked.file.name) && <option value="statement">Bank statement (read transactions)</option>}
-                    {DOC_TYPE_LIST.map(([k, v]) => <option key={k} value={k}>Document: {v}</option>)}
-                  </select>
+                  <TypePicker value={s.saveAs} labels={labels} allowStatement={/\.pdf$/i.test(s.picked.file.name)} prefix="Document: " ariaLabel={`Save ${s.picked.file.name} as`}
+                    disabled={saving || Boolean(s.error && !mimeOf(s.picked.file))} onChange={(v) => patch(s.key, { saveAs: v })} />
                 )}
-                {s.saveAs !== 'statement' && !s.reading && (
+                {s.saveAs.type !== 'statement' && !s.reading && (
                   <Input className="h-8 w-20" inputMode="numeric" placeholder="Year" aria-label={`Tax year of ${s.picked.file.name}`} value={s.year ?? ''} disabled={saving}
                     onChange={(e) => { const v = e.target.value.replace(/\D/g, '').slice(0, 4); patch(s.key, { year: v ? Number(v) : null }) }} />
                 )}
-                {s.hint && s.saveAs === 'statement' && !s.error && <span className="basis-full text-xs text-warning">{s.hint}</span>}
+                {s.hint && s.saveAs.type === 'statement' && !s.error && <span className="basis-full text-xs text-warning">{s.hint}</span>}
                 {s.error ? <span className="text-xs text-destructive">{s.error}</span> : saving && s.pct > 0 ? <span className="text-xs tabular-nums">{s.pct}%</span> : null}
                 <Button size="sm" variant="ghost" aria-label={`Remove ${s.picked.file.name}`} disabled={saving} onClick={() => setStaged((l) => l.filter((x) => x.key !== s.key))}><X /></Button>
               </li>
