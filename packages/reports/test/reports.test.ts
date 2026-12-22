@@ -142,3 +142,19 @@ describe('time axis', () => {
     ])
   })
 })
+
+describe('reports across households', () => {
+  it('groups and labels rows by household, and says so in the filters', () => {
+    const def = { ...normalizeDef({ groupBy: ['household'], columns: ['txn_date', 'household', 'amount'] }), households: ['h2'] }
+    const lookups: Lookups = { ...lk, household: 'Home', households: [{ id: 'h1', name: 'Home' }, { id: 'h2', name: 'Parents' }] }
+    const r = buildReport({ title: 'T', def, lookups, from: null, to: null, rows: [
+      row('2026-01-02', -1000, null, 'm1', { household_id: 'h1' }),
+      row('2026-01-03', -2500, null, 'm1', { household_id: 'h2' }),
+      row('2026-01-04', -500, null, 'm1', { household_id: 'h2' }),
+    ] })
+    expect(r.groups.map((g) => [g.label, g.count, g.outCents])).toEqual([['Parents', 2, 3000], ['Home', 1, 1000]])
+    expect(r.totals.outCents).toBe(4000)
+    expect(r.filters).toContain('Includes data shared by: Parents')
+    expect(normalizeDef({ households: ['h2'] }).households).toEqual(['h2'])
+  })
+})

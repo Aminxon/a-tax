@@ -3,13 +3,13 @@ import type { BuiltReport, DetailColumn, GroupKey, GroupNode, Lookups, ReportDef
 
 export const GROUP_LABELS: Record<GroupKey, string> = {
   category: 'Category', merchant: 'Merchant', month: 'Month', member: 'Member', account: 'Account', folder: 'Folder',
-  business_use: 'Business or personal', tax_deductible: 'Tax-deductible', schedule_c: 'Schedule C line',
+  business_use: 'Business or personal', tax_deductible: 'Tax-deductible', schedule_c: 'Schedule C line', household: 'Household',
 }
 export const COLUMN_LABELS: Record<DetailColumn, string> = {
   txn_date: 'Date', description: 'Description', merchant: 'Merchant', amount: 'Amount', category: 'Category', member: 'Member',
   account: 'Account', tags: 'Tags', notes: 'Notes', tax_deductible: 'Tax-deductible', business_use: 'Business or personal',
   reimbursable: 'Reimbursable', folder: 'Folder', statement: 'Statement', type: 'Type', posted_date: 'Posted', check_number: 'Check',
-  source_page: 'Page', receipt: 'Receipt',
+  source_page: 'Page', receipt: 'Receipt', household: 'Household',
 }
 
 /** IRS Schedule C (Form 1040) line names. */
@@ -35,6 +35,7 @@ export interface Names {
   folder: (id: string | null) => string
   scheduleLine: (categoryId: string | null) => string | null
   categoryKind: (id: string | null) => string | null
+  household: (id: string | null | undefined) => string
 }
 
 export function names(lk: Lookups): Names {
@@ -42,6 +43,7 @@ export function names(lk: Lookups): Names {
   const acc = new Map(lk.accounts.map((a) => [a.id, a.nickname || [bankName(a.bank), a.kind === 'credit_card' ? 'card' : a.kind, a.last4 ? `••${a.last4}` : ''].filter(Boolean).join(' ')]))
   const cat = new Map(lk.categories.map((c) => [c.id, c]))
   const fol = new Map(lk.folders.map((f) => [f.id, f]))
+  const hh = new Map((lk.households ?? []).map((h) => [h.id, h.name]))
   const path = (id: string): string => { const f = fol.get(id); if (!f) return 'Deleted folder'; return f.parent_id && fol.has(f.parent_id) ? `${path(f.parent_id)} › ${f.name}` : f.name }
   return {
     member: (id) => (id && mem.get(id)) || 'Former member',
@@ -50,6 +52,7 @@ export function names(lk: Lookups): Names {
     folder: (id) => (id ? path(id) : 'No folder'),
     scheduleLine: (id) => (id ? cat.get(id)?.schedule_c_line ?? null : null),
     categoryKind: (id) => (id ? cat.get(id)?.kind ?? null : null),
+    household: (id) => (id && hh.get(id)) || lk.household || 'This household',
   }
 }
 
@@ -67,6 +70,7 @@ function groupKey(g: GroupKey, r: ReportRow, n: Names): [string, string] {
     case 'business_use': return [r.business_use ?? '', r.business_use === 'business' ? 'Business' : r.business_use === 'personal' ? 'Personal' : 'Not marked']
     case 'tax_deductible': return [String(r.tax_deductible), r.tax_deductible ? 'Tax-deductible' : 'Not tax-deductible']
     case 'schedule_c': { const l = n.scheduleLine(r.category_id); return [l ?? '', l ? `Line ${l} · ${SCHEDULE_C[l] ?? ''}` : 'Not on Schedule C'] }
+    case 'household': return [r.household_id ?? '', n.household(r.household_id)]
   }
 }
 
@@ -135,6 +139,8 @@ export function describeFilters(def: ReportDef, lk: Lookups): string[] {
   if (def.flow === 'expenses') out.push('Money out only')
   if (def.flow === 'income') out.push('Money in only')
   if (!def.includeTransfers) out.push('Transfers between accounts left out')
+  list(def.households, (id) => n.household(id), 'Includes data shared by')
+  if (def.households?.length && (def.members?.length || def.accounts?.length || def.folders?.length)) out.push('Member, account and folder filters apply to this household only')
   list(def.members, n.member, 'Members')
   list(def.accounts, n.account, 'Accounts')
   list(def.categories, n.category, 'Categories')
@@ -227,6 +233,7 @@ export function cellText(col: DetailColumn, r: ReportRow, n: Names): string {
     case 'check_number': return r.check_number ?? ''
     case 'source_page': return r.source_page == null ? '' : String(r.source_page)
     case 'receipt': return r.receipt_path ? 'Attached' : ''
+    case 'household': return n.household(r.household_id)
   }
 }
 

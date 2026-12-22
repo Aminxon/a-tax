@@ -50,7 +50,7 @@ export function normalizeDef(raw: unknown): ReportDef {
   const arr = (v: unknown) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, 500) as string[] : [])
   return {
     range: d.range && typeof d.range === 'object' ? { preset: d.range.preset ?? 'this_month', from: d.range.from ?? null, to: d.range.to ?? null } : { preset: 'this_month' },
-    members: arr(d.members), accounts: arr(d.accounts), categories: arr(d.categories), tags: arr(d.tags), folders: arr(d.folders),
+    households: arr(d.households).slice(0, 20), members: arr(d.members), accounts: arr(d.accounts), categories: arr(d.categories), tags: arr(d.tags), folders: arr(d.folders),
     subfolders: d.subfolders ?? true,
     flow: d.flow === 'expenses' || d.flow === 'income' ? d.flow : 'all',
     includeTransfers: d.includeTransfers ?? false,

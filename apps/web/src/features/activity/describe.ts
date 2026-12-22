@@ -70,11 +70,28 @@ const VERBS: Record<string, string> = {
   'category_rules.created': 'added a category rule',
   'category_rules.updated': 'changed a category rule',
   'category_rules.deleted': 'removed a category rule',
+  'folder.locked': 'locked with a password:',
+  'folder.unlocked': 'unlocked',
+  'folder.unlock_failed': 'entered a wrong password for',
+  'folder.lock_removed': 'removed the password from',
+  'document.uploaded': 'saved the document',
+  'document.updated': 'updated the document',
+  'document.deleted': 'deleted the document',
+  'document.restored': 'restored the document',
+  'duplicates.checked': 'checked for duplicates:',
+  'household_share.offered': 'offered to share this household’s data with',
+  'household_share.started': 'started sharing this household’s data with',
+  'household_share.received': 'can now report on data shared by',
+  'household_share.ended': 'stopped data sharing with',
 }
 
 export function describe(e: ActivityEntry) {
   const verb = VERBS[e.action] ?? e.action.replace('.', ' ')
   const self = ['auth.login', 'household.created', 'household.updated', 'household.deleted', 'household.restored', 'member.joined'].includes(e.action)
+  if (e.action === 'duplicates.checked') {
+    const a = (e.after ?? {}) as { confirmed?: number; no_longer_duplicates?: number; new?: number }
+    return { actor: e.actor_label ?? 'System', verb, object: `${a.confirmed ?? 0} confirmed, ${a.no_longer_duplicates ?? 0} no longer duplicates, ${a.new ?? 0} new` }
+  }
   return { actor: e.actor_label ?? 'System', verb, object: self && e.action !== 'household.updated' ? null : e.object_label }
 }
 

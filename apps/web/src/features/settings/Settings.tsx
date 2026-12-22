@@ -23,6 +23,7 @@ import { CURRENCIES } from '@/features/onboarding/Onboarding'
 import { exportHousehold, type ExportProgress } from '@/lib/exportAll'
 import { download } from '@/lib/reports'
 import { CategoriesSection } from './Categories'
+import { CombinedReportsSection } from './CombinedReports'
 
 function Tabs() {
   const { canManage } = useRole()
@@ -161,6 +162,7 @@ export function HouseholdSettings() {
       <Section title="Billing" description="A Tax is free while it’s being tested. No payment details are collected.">
         <Badge variant="secondary">Free test plan</Badge>
       </Section>
+      <CombinedReportsSection />
       {isOwner && <ExportSection householdId={current!.household_id} name={current!.households.name} />}
       {isOwner && (
         <Section title="Danger zone">

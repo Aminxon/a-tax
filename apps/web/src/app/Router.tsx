@@ -24,6 +24,7 @@ const StatementsPage = lazy(() => import('@/features/statements/StatementsPage')
 const ReviewPage = lazy(() => import('@/features/review/ReviewPage').then((m) => ({ default: m.ReviewPage })))
 const TransactionsPage = lazy(() => import('@/features/transactions/TransactionsPage').then((m) => ({ default: m.TransactionsPage })))
 const FoldersPage = lazy(() => import('@/features/folders/FoldersPage').then((m) => ({ default: m.FoldersPage })))
+const DocumentsPage = lazy(() => import('@/features/documents/DocumentsPage').then((m) => ({ default: m.DocumentsPage })))
 const ReportsPage = lazy(() => import('@/features/reports/ReportsPage').then((m) => ({ default: m.ReportsPage })))
 const ReportBuilder = lazy(() => import('@/features/reports/ReportBuilder').then((m) => ({ default: m.ReportBuilder })))
 const SharedLinkPage = lazy(() => import('@/features/reports/SharedLinkPage').then((m) => ({ default: m.SharedLinkPage })))
@@ -88,6 +89,7 @@ export function Router() {
             <Route path="/statements/:id" element={<ReviewPage />} />
             <Route path="/transactions" element={<TransactionsPage />} />
             <Route path="/folders" element={<FoldersPage />} />
+            <Route path="/documents" element={<DocumentsPage />} />
             <Route path="/reports" element={<ReportsPage />} />
             <Route path="/reports/new" element={<ReportBuilder key="new" />} />
             <Route path="/reports/:id" element={<ReportBuilder />} />

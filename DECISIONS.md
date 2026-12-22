@@ -68,6 +68,10 @@ Choices made where the brief left room, newest last. Each one can be revisited.
 | 62 | 2026-12-17 | Viewers read every statement, transaction, folder and saved report in their household, and can export; they change nothing | A viewer is usually the family's accountant, who needs the whole picture. Members keep folder-based access. |
 | 63 | 2026-12-17 | Visited pages stay mounted (hidden) instead of being rebuilt | Filters, search, selection, open groups and scroll survive switching tabs without saving each page's state separately. |
 | 64 | 2026-12-17 | Only owners and admins add categories | Categories drive every report and the accountant's Schedule C; one set, kept tidy by the people who run the household. |
+| 65 | 2026-12-22 | Folder passwords hide contents from everyone, owners included, until that person unlocks; unlocks last 30 minutes per person; 5 wrong tries block for 15 minutes | A password that owners could skip wouldn't protect anything. Forgotten passwords: the owner can remove the lock after an authenticator check. |
+| 66 | 2026-12-22 | Documents are stored as-is, never parsed, in their own private bucket | They're kept for the record (returns, W-2s, letters); mixing them with statements would put them through the parser and the completeness checks. |
+| 67 | 2026-12-22 | Duplicate re-check reports three groups and changes nothing on its own | Confirmed, no longer duplicates (twin deleted) and possible new ones. A person ticks what to fix, so no row leaves the totals without someone deciding. Each run is logged with its counts. |
+| 68 | 2026-12-22 | Reports across households are read-only, need the data owner's offer and the other owner's acceptance, and either owner can end them at once | Households stay separate (no merged members, folders or PDFs). Only rows go across, never PDFs, documents or locked folders. |
 
 ## Completeness checks (decision 4)
 

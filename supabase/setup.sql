@@ -3529,3 +3529,692 @@ begin
   return null;
 end $$;
 
+
+-- ===== 20261222000900_locks_shares.sql =====
+-- Folder passwords and reports across households (part 1 of 2; part 2 adds documents and the duplicate re-check).
+-- Safe to run more than once.
+
+-- ===========================================================================
+-- 1. Folder passwords
+-- ===========================================================================
+-- A locked folder's statements, transactions and documents (and those of its subfolders) stay
+-- hidden from everyone, owners included, until that person enters the password. An unlock lasts
+-- 30 minutes for that person only. Five wrong tries lock them out of that folder for 15 minutes.
+-- An owner who forgot the password can remove the lock after confirming with their authenticator.
+create table if not exists public.folder_locks (
+  folder_id    uuid primary key references public.folders (id) on delete cascade,
+  household_id uuid not null references public.households (id) on delete cascade,
+  pass_hash    text not null,
+  hint         text check (char_length(hint) <= 100),
+  created_by   uuid references auth.users (id) on delete set null,
+  created_at   timestamptz not null default now()
+);
+create table if not exists public.folder_unlocks (
+  user_id    uuid not null references auth.users (id) on delete cascade,
+  folder_id  uuid not null references public.folder_locks (folder_id) on delete cascade,
+  expires_at timestamptz not null,
+  primary key (user_id, folder_id)
+);
+create table if not exists public.folder_unlock_attempts (
+  id        bigint generated always as identity primary key,
+  user_id   uuid not null references auth.users (id) on delete cascade,
+  folder_id uuid not null references public.folders (id) on delete cascade,
+  ok        boolean not null,
+  at        timestamptz not null default now()
+);
+create index if not exists folder_unlock_attempts_recent on public.folder_unlock_attempts (user_id, folder_id, at);
+alter table public.folder_locks enable row level security;
+alter table public.folder_locks force row level security;
+alter table public.folder_unlocks enable row level security;
+alter table public.folder_unlocks force row level security;
+alter table public.folder_unlock_attempts enable row level security;
+alter table public.folder_unlock_attempts force row level security;
+
+-- Everyone in the household can see that a folder is locked (and its hint), never the hash.
+revoke all on public.folder_locks, public.folder_unlocks, public.folder_unlock_attempts from anon, authenticated;
+grant select (folder_id, household_id, hint, created_at) on public.folder_locks to authenticated;
+grant select on public.folder_unlocks to authenticated;
+drop policy if exists folder_locks_select on public.folder_locks;
+create policy folder_locks_select on public.folder_locks for select to authenticated using (public.is_member(household_id));
+drop policy if exists folder_unlocks_select on public.folder_unlocks;
+create policy folder_unlocks_select on public.folder_unlocks for select to authenticated using (user_id = auth.uid());
+
+-- True when this folder, or a folder above it, is locked and the person hasn't unlocked it.
+create or replace function public.folder_locked_for_me(p_folder uuid)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select p_folder is not null and exists (
+    select 1 from public.folder_chain(p_folder) c
+    join public.folder_locks l on l.folder_id = c.id
+    where not exists (select 1 from public.folder_unlocks u
+                      where u.folder_id = l.folder_id and u.user_id = auth.uid() and u.expires_at > now()));
+$$;
+-- True when this folder or one above it is locked at all (for people outside the household).
+create or replace function public.folder_is_locked(p_folder uuid)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select p_folder is not null and exists (select 1 from public.folder_chain(p_folder) c join public.folder_locks l on l.folder_id = c.id);
+$$;
+
+create or replace function public.lock_folder(p_folder uuid, p_password text, p_hint text default null)
+returns void language plpgsql security definer set search_path = '' as $$
+declare v_h uuid; v_name text;
+begin
+  select household_id, name into v_h, v_name from public.folders where id = p_folder and deleted_at is null;
+  if v_h is null or not public.has_role(v_h, array['owner','admin']::public.household_role[]) then
+    raise exception 'Only owners and admins can lock folders' using errcode = '42501';
+  end if;
+  if char_length(coalesce(p_password, '')) < 6 then raise exception 'Use a password of at least 6 characters' using errcode = '22023'; end if;
+  if exists (select 1 from public.folder_locks where folder_id = p_folder) then raise exception 'This folder is already locked' using errcode = '23505'; end if;
+  insert into public.folder_locks (folder_id, household_id, pass_hash, hint, created_by)
+  values (p_folder, v_h, extensions.crypt(p_password, extensions.gen_salt('bf', 10)), nullif(trim(p_hint), ''), auth.uid());
+  -- the person who locked it stays in for now
+  insert into public.folder_unlocks (user_id, folder_id, expires_at) values (auth.uid(), p_folder, now() + interval '30 minutes')
+  on conflict (user_id, folder_id) do update set expires_at = excluded.expires_at;
+  perform public.write_activity(v_h, 'folder.locked', 'folder', p_folder::text, v_name, null, null);
+end $$;
+
+-- Returns true when the password is right. A wrong password returns false (and is counted).
+create or replace function public.unlock_folder(p_folder uuid, p_password text)
+returns boolean language plpgsql security definer set search_path = '' as $$
+declare v_l public.folder_locks; v_name text; v_ok boolean;
+begin
+  select l.* into v_l from public.folder_locks l where l.folder_id = p_folder;
+  if v_l.folder_id is null or not public.is_member(v_l.household_id) then raise exception 'Folder not found' using errcode = '42501'; end if;
+  if (select count(*) from public.folder_unlock_attempts a
+      where a.user_id = auth.uid() and a.folder_id = p_folder and not a.ok and a.at > now() - interval '15 minutes') >= 5 then
+    raise exception 'Too many wrong passwords. Try again in 15 minutes.' using errcode = '54000';
+  end if;
+  v_ok := v_l.pass_hash = extensions.crypt(coalesce(p_password, ''), v_l.pass_hash);
+  insert into public.folder_unlock_attempts (user_id, folder_id, ok) values (auth.uid(), p_folder, v_ok);
+  select name into v_name from public.folders where id = p_folder;
+  if v_ok then
+    insert into public.folder_unlocks (user_id, folder_id, expires_at) values (auth.uid(), p_folder, now() + interval '30 minutes')
+    on conflict (user_id, folder_id) do update set expires_at = excluded.expires_at;
+    perform public.write_activity(v_l.household_id, 'folder.unlocked', 'folder', p_folder::text, v_name, null, null);
+  else
+    perform public.write_activity(v_l.household_id, 'folder.unlock_failed', 'folder', p_folder::text, v_name, null, null);
+  end if;
+  return v_ok;
+end $$;
+
+create or replace function public.relock_folder(p_folder uuid)
+returns void language sql security definer set search_path = '' as $$
+  delete from public.folder_unlocks where user_id = auth.uid() and folder_id = p_folder;
+$$;
+
+-- Removes the lock: with the password, or by an owner confirmed with their authenticator app.
+create or replace function public.remove_folder_lock(p_folder uuid, p_password text default null)
+returns void language plpgsql security definer set search_path = '' as $$
+declare v_l public.folder_locks; v_name text;
+begin
+  select l.* into v_l from public.folder_locks l where l.folder_id = p_folder;
+  if v_l.folder_id is null or not public.has_role(v_l.household_id, array['owner','admin']::public.household_role[]) then
+    raise exception 'Only owners and admins can remove a lock' using errcode = '42501';
+  end if;
+  if p_password is not null then
+    if v_l.pass_hash <> extensions.crypt(p_password, v_l.pass_hash) then raise exception 'Wrong password' using errcode = '28P01'; end if;
+  elsif not (public.has_role(v_l.household_id, array['owner']::public.household_role[]) and public.is_aal2()) then
+    raise exception 'Enter the password, or confirm with your authenticator app as the owner' using errcode = '42501';
+  end if;
+  delete from public.folder_locks where folder_id = p_folder;
+  select name into v_name from public.folders where id = p_folder;
+  perform public.write_activity(v_l.household_id, 'folder.lock_removed', 'folder', p_folder::text, v_name, null, null);
+end $$;
+
+-- Statements: as before (viewers read all; members own and shared), and never inside a folder
+-- that is locked for the person.
+create or replace function public.can_read_statement(p_statement uuid)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from public.statements s
+    where s.id = p_statement and s.deleted_at is null
+      and not public.folder_locked_for_me(s.folder_id)
+      and ( public.has_role(s.household_id, array['owner','admin','viewer']::public.household_role[])
+         or (public.has_role(s.household_id, array['member']::public.household_role[])
+             and (s.uploaded_by = auth.uid() or s.owner_member_id = public.my_member_id(s.household_id)))
+         or (s.folder_id is not null and public.folder_access(s.folder_id) is not null) )
+  );
+$$;
+create or replace function public.can_edit_statement(p_statement uuid)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from public.statements s
+    where s.id = p_statement and s.deleted_at is null
+      and not public.folder_locked_for_me(s.folder_id)
+      and ( public.has_role(s.household_id, array['owner','admin']::public.household_role[])
+         or (public.has_role(s.household_id, array['member']::public.household_role[])
+             and ( s.uploaded_by = auth.uid() or s.owner_member_id = public.my_member_id(s.household_id)
+                or (s.folder_id is not null and coalesce(public.folder_access(s.folder_id) = 'write', false)))) )
+  );
+$$;
+
+-- ===========================================================================
+-- 2. Reports across households (each data owner agrees, and can stop any time)
+-- ===========================================================================
+-- The owner of household A offers A's data to someone by email. That person accepts it into a
+-- household they own (B). From then on B's owners, admins and viewers can include A's rows in
+-- B's reports (never A's PDFs, never anything in a locked folder, and nothing can be changed).
+-- Either owner can end it at any moment; it stops at once.
+create table if not exists public.household_shares (
+  id             uuid primary key default gen_random_uuid(),
+  from_household uuid not null references public.households (id) on delete cascade,
+  to_household   uuid references public.households (id) on delete cascade,
+  invite_email   extensions.citext not null,
+  status         text not null default 'pending' check (status in ('pending', 'active', 'ended', 'declined')),
+  created_by     uuid references auth.users (id) on delete set null,
+  created_at     timestamptz not null default now(),
+  accepted_by    uuid references auth.users (id) on delete set null,
+  accepted_at    timestamptz,
+  ended_by       uuid references auth.users (id) on delete set null,
+  ended_at       timestamptz,
+  check (to_household is null or to_household <> from_household)
+);
+create unique index if not exists household_shares_open on public.household_shares (from_household, invite_email) where status = 'pending';
+create unique index if not exists household_shares_active on public.household_shares (from_household, to_household) where status = 'active';
+alter table public.household_shares enable row level security;
+alter table public.household_shares force row level security;
+revoke all on public.household_shares from anon, authenticated;
+grant select on public.household_shares to authenticated;
+drop policy if exists household_shares_select on public.household_shares;
+create policy household_shares_select on public.household_shares for select to authenticated
+  using (public.has_role(from_household, array['owner','admin']::public.household_role[])
+      or (to_household is not null and public.has_role(to_household, array['owner','admin','viewer']::public.household_role[])));
+
+create or replace function public.my_email()
+returns text language sql stable security definer set search_path = '' as $$
+  select lower(email::text) from auth.users where id = auth.uid();
+$$;
+
+create or replace function public.offer_household_share(p_from uuid, p_email text)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare v_id uuid; v_email text := lower(trim(coalesce(p_email, '')));
+begin
+  if not public.has_role(p_from, array['owner']::public.household_role[]) then
+    raise exception 'Only the household owner can share its data' using errcode = '42501';
+  end if;
+  if v_email !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then raise exception '% isn’t a valid email', p_email using errcode = '22023'; end if;
+  if exists (select 1 from public.household_shares where from_household = p_from and invite_email = v_email and status = 'pending') then
+    raise exception 'There is already a waiting offer for %', v_email using errcode = '23505';
+  end if;
+  insert into public.household_shares (from_household, invite_email, created_by) values (p_from, v_email, auth.uid()) returning id into v_id;
+  perform public.write_activity(p_from, 'household_share.offered', 'household', p_from::text, v_email, null, jsonb_build_object('email', v_email));
+  return v_id;
+end $$;
+
+-- Offers waiting for the signed-in person.
+create or replace function public.my_share_offers()
+returns table (id uuid, from_household uuid, household_name text, offered_by text, created_at timestamptz)
+language sql stable security definer set search_path = '' as $$
+  select s.id, s.from_household, h.name, public.actor_label(s.created_by), s.created_at
+  from public.household_shares s join public.households h on h.id = s.from_household and h.deleted_at is null
+  where s.status = 'pending' and s.invite_email = public.my_email()
+  order by s.created_at desc;
+$$;
+
+create or replace function public.accept_household_share(p_id uuid, p_to uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+declare v public.household_shares; v_from_name text; v_to_name text;
+begin
+  select * into v from public.household_shares where id = p_id and status = 'pending' and invite_email = public.my_email();
+  if v.id is null then raise exception 'Offer not found' using errcode = '42501'; end if;
+  if not public.has_role(p_to, array['owner']::public.household_role[]) then raise exception 'Choose a household you own' using errcode = '42501'; end if;
+  if p_to = v.from_household then raise exception 'Choose a different household' using errcode = '22023'; end if;
+  if exists (select 1 from public.household_shares where from_household = v.from_household and to_household = p_to and status = 'active') then
+    raise exception 'That household already has this data' using errcode = '23505';
+  end if;
+  update public.household_shares set status = 'active', to_household = p_to, accepted_by = auth.uid(), accepted_at = now() where id = p_id;
+  select name into v_from_name from public.households where id = v.from_household;
+  select name into v_to_name from public.households where id = p_to;
+  perform public.write_activity(v.from_household, 'household_share.started', 'household', p_to::text, v_to_name, null, null);
+  perform public.write_activity(p_to, 'household_share.received', 'household', v.from_household::text, v_from_name, null, null);
+end $$;
+
+create or replace function public.decline_household_share(p_id uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  update public.household_shares set status = 'declined', ended_by = auth.uid(), ended_at = now()
+  where id = p_id and status = 'pending' and invite_email = public.my_email();
+  if not found then raise exception 'Offer not found' using errcode = '42501'; end if;
+end $$;
+
+-- Either side's owner ends it (or the giving owner cancels a waiting offer).
+create or replace function public.end_household_share(p_id uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+declare v public.household_shares; v_name text;
+begin
+  select * into v from public.household_shares where id = p_id and status in ('pending', 'active');
+  if v.id is null or not (public.has_role(v.from_household, array['owner']::public.household_role[])
+                          or (v.to_household is not null and public.has_role(v.to_household, array['owner']::public.household_role[]))) then
+    raise exception 'Share not found' using errcode = '42501';
+  end if;
+  update public.household_shares set status = 'ended', ended_by = auth.uid(), ended_at = now() where id = p_id;
+  if v.to_household is not null then
+    select name into v_name from public.households where id = v.to_household;
+    perform public.write_activity(v.from_household, 'household_share.ended', 'household', v.to_household::text, v_name, null, null);
+    select name into v_name from public.households where id = v.from_household;
+    perform public.write_activity(v.to_household, 'household_share.ended', 'household', v.from_household::text, v_name, null, null);
+  end if;
+end $$;
+
+-- Households whose data this household may report on, with names (for the report picker).
+create or replace function public.incoming_shares(p_household uuid)
+returns table (share_id uuid, household_id uuid, name text, since timestamptz)
+language sql stable security definer set search_path = '' as $$
+  select s.id, s.from_household, h.name, s.accepted_at
+  from public.household_shares s join public.households h on h.id = s.from_household and h.deleted_at is null
+  where s.to_household = p_household and s.status = 'active'
+    and public.has_role(p_household, array['owner','admin','viewer']::public.household_role[])
+  order by h.name;
+$$;
+-- Both directions, with the other household's name, for the settings page.
+create or replace function public.household_share_list(p_household uuid)
+returns table (id uuid, direction text, other_household uuid, other_name text, invite_email text, status text, created_at timestamptz, accepted_at timestamptz)
+language sql stable security definer set search_path = '' as $$
+  select s.id, 'out', s.to_household, h.name, s.invite_email::text, s.status, s.created_at, s.accepted_at
+  from public.household_shares s left join public.households h on h.id = s.to_household
+  where s.from_household = p_household and s.status in ('pending', 'active')
+    and public.has_role(p_household, array['owner','admin']::public.household_role[])
+  union all
+  select s.id, 'in', s.from_household, h.name, s.invite_email::text, s.status, s.created_at, s.accepted_at
+  from public.household_shares s join public.households h on h.id = s.from_household
+  where s.to_household = p_household and s.status = 'active'
+    and public.has_role(p_household, array['owner','admin','viewer']::public.household_role[]);
+$$;
+
+-- Statements the person may read through an active share: the giving household's live
+-- statements, outside any locked folder.
+create or replace function public.shared_statements()
+returns setof uuid language sql stable security definer set search_path = '' as $$
+  select st.id from public.household_shares sh
+  join public.statements st on st.household_id = sh.from_household and st.deleted_at is null
+  where sh.status = 'active'
+    and sh.to_household in (select m.household_id from public.household_members m
+                            where m.user_id = auth.uid() and m.role in ('owner', 'admin', 'viewer'))
+    and not public.folder_is_locked(st.folder_id);
+$$;
+
+-- Names (people, accounts, categories, folders) for a household whose data is shared with you.
+create or replace function public.shared_household_lookups(p_household uuid)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not exists (select 1 from public.household_shares sh
+                 where sh.from_household = p_household and sh.status = 'active'
+                   and sh.to_household in (select m.household_id from public.household_members m
+                                           where m.user_id = auth.uid() and m.role in ('owner', 'admin', 'viewer'))) then
+    raise exception 'Household not shared with you' using errcode = '42501';
+  end if;
+  return public.report_lookups(p_household);
+end $$;
+
+-- Rows: your own readable statements, plus shared ones; a row moved into a folder that is locked
+-- for you is hidden too.
+drop policy if exists transactions_select on public.transactions;
+create policy transactions_select on public.transactions for select to authenticated
+  using ((statement_id in (select public.readable_statements()) or statement_id in (select public.shared_statements()))
+         and not (folder_override and folder_id is not null and public.folder_locked_for_me(folder_id)));
+drop policy if exists statements_select on public.statements;
+create policy statements_select on public.statements for select to authenticated
+  using (public.can_read_statement(id) or id in (select public.shared_statements()));
+-- PDFs stay private to the household: the storage policy still uses can_read_statement.
+-- The giving household's own categories, so its transfers are left out of totals the same way.
+create or replace function public.shared_households()
+returns setof uuid language sql stable security definer set search_path = '' as $$
+  select sh.from_household from public.household_shares sh
+  where sh.status = 'active'
+    and sh.to_household in (select m.household_id from public.household_members m
+                            where m.user_id = auth.uid() and m.role in ('owner', 'admin', 'viewer'));
+$$;
+drop policy if exists categories_select on public.categories;
+create policy categories_select on public.categories for select to authenticated
+  using (household_id is null or public.is_member(household_id) or household_id in (select public.shared_households()));
+
+-- ===========================================================================
+-- Function access (closed by default, as in the hardening migration)
+-- ===========================================================================
+revoke all on function
+  public.folder_locked_for_me(uuid), public.folder_is_locked(uuid), public.lock_folder(uuid, text, text), public.unlock_folder(uuid, text),
+  public.relock_folder(uuid), public.remove_folder_lock(uuid, text), public.my_email(), public.offer_household_share(uuid, text),
+  public.my_share_offers(), public.accept_household_share(uuid, uuid), public.decline_household_share(uuid), public.end_household_share(uuid),
+  public.incoming_shares(uuid), public.household_share_list(uuid), public.shared_statements(), public.shared_households(), public.shared_household_lookups(uuid)
+from public, anon;
+grant execute on function
+  public.folder_locked_for_me(uuid), public.lock_folder(uuid, text, text), public.unlock_folder(uuid, text),
+  public.relock_folder(uuid), public.remove_folder_lock(uuid, text), public.offer_household_share(uuid, text),
+  public.my_share_offers(), public.accept_household_share(uuid, uuid), public.decline_household_share(uuid), public.end_household_share(uuid),
+  public.incoming_shares(uuid), public.household_share_list(uuid), public.shared_household_lookups(uuid)
+to authenticated;
+-- used inside policies, which run as the signed-in person
+grant execute on function public.shared_statements(), public.shared_households(), public.folder_is_locked(uuid), public.my_email() to authenticated;
+
+
+-- ===== 20261222001000_documents_duplicates.sql =====
+-- A Documents library and a duplicate re-check (part 2 of 2; needs part 1 for folder passwords).
+-- Safe to run more than once.
+
+-- ===========================================================================
+-- 1. Duplicate re-check
+-- ===========================================================================
+-- Looks at every row again. 'confirmed': marked, and its twin (same account, day, amount and
+-- words on another statement) is still there. 'cleared_needed': marked, but no twin any more.
+-- 'new': not marked, but an earlier twin exists on another statement. Logs a summary.
+create or replace function public.duplicate_sweep(p_household uuid)
+returns table (kind text, txn_id uuid, twin_id uuid, txn_date date, amount_cents bigint, description text,
+               statement_name text, twin_statement_name text)
+language plpgsql security definer set search_path = '' as $$
+declare v_c int; v_x int; v_n int;
+begin
+  if not public.has_role(p_household, array['owner','admin']::public.household_role[]) then
+    raise exception 'Only owners and admins can check for duplicates' using errcode = '42501';
+  end if;
+  create temporary table if not exists pg_temp.sweep (kind text, txn_id uuid, twin_id uuid) on commit drop;
+  truncate pg_temp.sweep;
+  insert into pg_temp.sweep
+  select case when tw.id is null then 'cleared_needed' else 'confirmed' end, t.id, tw.id
+  from public.transactions t
+  join public.statements s on s.id = t.statement_id and s.deleted_at is null
+  left join lateral (
+    select o.id from public.transactions o join public.statements os on os.id = o.statement_id and os.deleted_at is null
+    where o.household_id = t.household_id and o.fingerprint = t.fingerprint and o.statement_id <> t.statement_id
+      and o.deleted_at is null and o.duplicate_of is null
+    order by (o.id = t.duplicate_of) desc, o.created_at limit 1) tw on true
+  where t.household_id = p_household and t.deleted_at is null and t.duplicate_of is not null;
+  insert into pg_temp.sweep
+  select 'new', t.id, tw.id
+  from public.transactions t
+  join public.statements s on s.id = t.statement_id and s.deleted_at is null
+  join lateral (
+    select o.id from public.transactions o join public.statements os on os.id = o.statement_id and os.deleted_at is null
+    where o.household_id = t.household_id and o.fingerprint = t.fingerprint and o.statement_id <> t.statement_id
+      and o.deleted_at is null and o.duplicate_of is null and (o.created_at, o.id) < (t.created_at, t.id)
+    order by o.created_at limit 1) tw on true
+  where t.household_id = p_household and t.deleted_at is null and t.duplicate_of is null;
+  select count(*) filter (where w.kind = 'confirmed'), count(*) filter (where w.kind = 'cleared_needed'), count(*) filter (where w.kind = 'new')
+    into v_c, v_x, v_n from pg_temp.sweep w;
+  perform public.write_activity(p_household, 'duplicates.checked', 'household', p_household::text, null, null,
+    jsonb_build_object('confirmed', v_c, 'no_longer_duplicates', v_x, 'new', v_n));
+  return query
+  select w.kind, w.txn_id, w.twin_id, t.txn_date, t.amount_cents, t.description, s.file_name, os.file_name
+  from pg_temp.sweep w
+  join public.transactions t on t.id = w.txn_id join public.statements s on s.id = t.statement_id
+  left join public.transactions o on o.id = w.twin_id left join public.statements os on os.id = o.statement_id
+  order by w.kind, t.txn_date desc;
+end $$;
+
+-- Removes the duplicate label from these rows (owners and admins).
+create or replace function public.clear_duplicate_marks(p_household uuid, p_ids uuid[])
+returns int language plpgsql security definer set search_path = '' as $$
+declare n int;
+begin
+  if not public.has_role(p_household, array['owner','admin']::public.household_role[]) then raise exception 'Only owners and admins can do this' using errcode = '42501'; end if;
+  if cardinality(p_ids) > 5000 then raise exception 'At most 5,000 rows at a time' using errcode = '22023'; end if;
+  update public.transactions set duplicate_of = null, edited_by = auth.uid(), edited_at = now()
+  where household_id = p_household and id = any (p_ids) and duplicate_of is not null;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+
+-- Marks these rows as duplicates of their earlier twin, when one still exists.
+create or replace function public.mark_duplicates(p_household uuid, p_ids uuid[])
+returns int language plpgsql security definer set search_path = '' as $$
+declare n int;
+begin
+  if not public.has_role(p_household, array['owner','admin']::public.household_role[]) then raise exception 'Only owners and admins can do this' using errcode = '42501'; end if;
+  if cardinality(p_ids) > 5000 then raise exception 'At most 5,000 rows at a time' using errcode = '22023'; end if;
+  update public.transactions t set duplicate_of = tw.twin, edited_by = auth.uid(), edited_at = now()
+  from (
+    select x.id, (select o.id from public.transactions o join public.statements os on os.id = o.statement_id and os.deleted_at is null
+                  where o.household_id = x.household_id and o.fingerprint = x.fingerprint and o.statement_id <> x.statement_id
+                    and o.deleted_at is null and o.duplicate_of is null and (o.created_at, o.id) < (x.created_at, x.id)
+                  order by o.created_at limit 1) as twin
+    from public.transactions x where x.household_id = p_household and x.id = any (p_ids)) tw
+  where t.id = tw.id and tw.twin is not null and t.duplicate_of is null and t.deleted_at is null;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+
+-- ===========================================================================
+-- 2. Documents: any financial paper kept for the record (tax returns, W-2s, 1099s, letters...)
+-- ===========================================================================
+create table if not exists public.documents (
+  id           uuid primary key default gen_random_uuid(),
+  household_id uuid not null references public.households (id) on delete cascade,
+  folder_id    uuid references public.folders (id) on delete set null,
+  file_name    text not null check (char_length(file_name) between 1 and 255),
+  storage_path text not null unique,
+  size_bytes   bigint not null check (size_bytes > 0 and size_bytes <= 52428800),
+  mime_type    text not null,
+  sha256       text not null check (sha256 ~ '^[0-9a-f]{64}$'),
+  doc_type     text not null default 'other' check (doc_type in ('tax_return', 'w2', '1099', 'receipt', 'invoice', 'bank_letter', 'loan', 'insurance', 'property', 'payroll', 'other')),
+  tax_year     int check (tax_year between 1990 and 2100),
+  notes        text check (char_length(notes) <= 2000),
+  status       text not null default 'uploading' check (status in ('uploading', 'ready')),
+  uploaded_by  uuid references auth.users (id) on delete set null,
+  created_at   timestamptz not null default now(),
+  deleted_at   timestamptz
+);
+create index if not exists documents_household on public.documents (household_id, created_at desc) where deleted_at is null;
+create index if not exists documents_sha on public.documents (household_id, sha256) where deleted_at is null;
+alter table public.documents enable row level security;
+alter table public.documents force row level security;
+revoke all on public.documents from anon, authenticated;
+grant select on public.documents to authenticated;
+grant select on public.documents to service_role;
+
+create or replace function public.can_read_document(p_doc uuid)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from public.documents d
+    where d.id = p_doc and (d.status = 'ready' or d.uploaded_by = auth.uid())
+      and not public.folder_locked_for_me(d.folder_id)
+      and ( public.has_role(d.household_id, array['owner','admin','viewer']::public.household_role[])
+         or (public.has_role(d.household_id, array['member']::public.household_role[])
+             and (d.uploaded_by = auth.uid() or (d.folder_id is not null and public.folder_access(d.folder_id) is not null))) )
+  );
+$$;
+create or replace function public.can_edit_document(p_doc uuid)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from public.documents d
+    where d.id = p_doc and not public.folder_locked_for_me(d.folder_id)
+      and ( public.has_role(d.household_id, array['owner','admin']::public.household_role[])
+         or (public.has_role(d.household_id, array['member']::public.household_role[])
+             and (d.uploaded_by = auth.uid() or (d.folder_id is not null and coalesce(public.folder_access(d.folder_id) = 'write', false)))) )
+  );
+$$;
+drop policy if exists documents_select on public.documents;
+create policy documents_select on public.documents for select to authenticated using (public.can_read_document(id));
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('documents', 'documents', false, 52428800, array[
+  'application/pdf', 'image/jpeg', 'image/png', 'image/heic', 'image/webp', 'text/csv', 'text/plain',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/msword'])
+on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "documents: upload to reserved path" on storage.objects;
+create policy "documents: upload to reserved path" on storage.objects for insert to authenticated
+  with check (bucket_id = 'documents' and exists (
+    select 1 from public.documents d where d.storage_path = name and d.uploaded_by = auth.uid() and d.status = 'uploading' and d.deleted_at is null));
+drop policy if exists "documents: read if allowed" on storage.objects;
+create policy "documents: read if allowed" on storage.objects for select to authenticated
+  using (bucket_id = 'documents' and exists (
+    select 1 from public.documents d where d.storage_path = name and d.deleted_at is null and public.can_read_document(d.id)));
+
+create or replace function public.begin_document(p_household uuid, p_name text, p_size bigint, p_mime text, p_sha256 text,
+  p_doc_type text default 'other', p_tax_year int default null, p_folder uuid default null)
+returns table (document_id uuid, storage_path text) language plpgsql security definer set search_path = '' as $$
+declare v_id uuid := gen_random_uuid(); v_path text; v_dup text; v_name text := trim(coalesce(p_name, ''));
+begin
+  if not public.has_role(p_household, array['owner','admin','member']::public.household_role[]) then
+    raise exception 'Viewers can’t upload' using errcode = '42501';
+  end if;
+  if p_folder is not null and not exists (select 1 from public.folders where id = p_folder and household_id = p_household and deleted_at is null) then
+    raise exception 'Folder not found' using errcode = '22023';
+  end if;
+  if p_folder is not null and (not public.can_write_folder(p_folder) or public.folder_locked_for_me(p_folder)) then
+    raise exception 'You can’t add files to that folder' using errcode = '42501';
+  end if;
+  if p_size is null or p_size <= 0 or p_size > 52428800 then raise exception 'Files can be up to 50 MB' using errcode = '22023'; end if;
+  select d.file_name into v_dup from public.documents d
+  where d.household_id = p_household and d.sha256 = lower(p_sha256) and d.deleted_at is null and d.status = 'ready' limit 1;
+  if v_dup is not null then raise exception 'This file is already saved as “%”', v_dup using errcode = '23505'; end if;
+  v_path := p_household || '/' || v_id || '/' || coalesce(nullif(regexp_replace(v_name, '[^A-Za-z0-9._ -]+', '_', 'g'), ''), 'file');
+  insert into public.documents (id, household_id, folder_id, file_name, storage_path, size_bytes, mime_type, sha256, doc_type, tax_year, uploaded_by)
+  values (v_id, p_household, p_folder, left(v_name, 255), v_path, p_size, coalesce(nullif(p_mime, ''), 'application/octet-stream'), lower(p_sha256),
+          coalesce(nullif(p_doc_type, ''), 'other'), p_tax_year, auth.uid());
+  return query select v_id, v_path;
+end $$;
+
+create or replace function public.finish_document(p_doc uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+declare v public.documents;
+begin
+  select * into v from public.documents where id = p_doc and uploaded_by = auth.uid() and status = 'uploading' and deleted_at is null;
+  if v.id is null then raise exception 'Upload not found' using errcode = '42501'; end if;
+  if not exists (select 1 from storage.objects o where o.bucket_id = 'documents' and o.name = v.storage_path) then
+    raise exception 'The file didn’t arrive. Try again.' using errcode = '22023';
+  end if;
+  update public.documents set status = 'ready' where id = p_doc;
+  perform public.write_activity(v.household_id, 'document.uploaded', 'document', p_doc::text, v.file_name, null,
+    jsonb_build_object('doc_type', v.doc_type, 'tax_year', v.tax_year));
+end $$;
+
+create or replace function public.update_document(p_doc uuid, p_patch jsonb)
+returns void language plpgsql security definer set search_path = '' as $$
+declare v public.documents; k text; v_folder uuid; v_before jsonb; v_after jsonb;
+begin
+  select * into v from public.documents where id = p_doc and deleted_at is null and status = 'ready';
+  if v.id is null or not public.can_edit_document(p_doc) then raise exception 'Document not found' using errcode = '42501'; end if;
+  for k in select jsonb_object_keys(p_patch) loop
+    if k not in ('file_name', 'doc_type', 'tax_year', 'notes', 'folder_id') then raise exception 'Can’t change %', k using errcode = '22023'; end if;
+  end loop;
+  if p_patch ? 'folder_id' then
+    v_folder := nullif(p_patch ->> 'folder_id', '')::uuid;
+    if v_folder is not null and (not exists (select 1 from public.folders where id = v_folder and household_id = v.household_id and deleted_at is null)
+                                 or not public.can_write_folder(v_folder) or public.folder_locked_for_me(v_folder)) then
+      raise exception 'You can’t move files to that folder' using errcode = '42501';
+    end if;
+  end if;
+  update public.documents set
+    file_name = case when p_patch ? 'file_name' then left(trim(p_patch ->> 'file_name'), 255) else file_name end,
+    doc_type = case when p_patch ? 'doc_type' then p_patch ->> 'doc_type' else doc_type end,
+    tax_year = case when p_patch ? 'tax_year' then nullif(p_patch ->> 'tax_year', '')::int else tax_year end,
+    notes = case when p_patch ? 'notes' then nullif(trim(p_patch ->> 'notes'), '') else notes end,
+    folder_id = case when p_patch ? 'folder_id' then v_folder else folder_id end
+  where id = p_doc;
+  -- log only what actually changed
+  select coalesce(jsonb_object_agg(b.key, b.value), '{}'::jsonb), coalesce(jsonb_object_agg(b.key, a.value), '{}'::jsonb) into v_before, v_after
+  from jsonb_each(jsonb_build_object('file_name', v.file_name, 'doc_type', v.doc_type, 'tax_year', v.tax_year, 'notes', v.notes, 'folder_id', v.folder_id)) b
+  join jsonb_each((select jsonb_build_object('file_name', d.file_name, 'doc_type', d.doc_type, 'tax_year', d.tax_year, 'notes', d.notes, 'folder_id', d.folder_id)
+                   from public.documents d where d.id = p_doc)) a on a.key = b.key
+  where a.value is distinct from b.value;
+  if v_after <> '{}'::jsonb then
+    perform public.write_activity(v.household_id, 'document.updated', 'document', p_doc::text, coalesce(p_patch ->> 'file_name', v.file_name), v_before, v_after);
+  end if;
+end $$;
+
+-- Deleting keeps the file for 30 days (restore from Recently deleted), then the daily cleanup erases it.
+create or replace function public.delete_document(p_doc uuid, p_restore boolean default false)
+returns void language plpgsql security definer set search_path = '' as $$
+declare v public.documents;
+begin
+  select * into v from public.documents where id = p_doc and status = 'ready';
+  if v.id is null or not public.can_edit_document(p_doc) then raise exception 'Document not found' using errcode = '42501'; end if;
+  update public.documents set deleted_at = case when p_restore then null else now() end where id = p_doc;
+  perform public.write_activity(v.household_id, case when p_restore then 'document.restored' else 'document.deleted' end, 'document', p_doc::text, v.file_name, null, null);
+end $$;
+-- Deleted documents the person could edit (owners/admins: all of them), newest first.
+create or replace function public.deleted_documents(p_household uuid)
+returns setof public.documents language sql stable security definer set search_path = '' as $$
+  select d.* from public.documents d
+  where d.household_id = p_household and d.deleted_at is not null and d.deleted_at > now() - interval '30 days'
+    and public.can_edit_document(d.id)
+  order by d.deleted_at desc;
+$$;
+
+-- The daily cleanup also erases documents deleted over 30 days ago, and every file of a household
+-- erased 30 days after deletion; unfinished uploads older than a day go too.
+create or replace function public.purge_trash()
+returns table (bucket text, storage_path text) language plpgsql security definer set search_path = '' as $$
+begin
+  return query
+  with old_h as (
+    select h.id from public.households h where h.deleted_at < now() - interval '30 days'
+  ), old_s as (
+    select s.id, s.storage_path from public.statements s
+    where s.deleted_at < now() - interval '30 days' or s.household_id in (select id from old_h)
+  ), receipts as (
+    select t.receipt_path from public.transactions t
+    where t.receipt_path is not null
+      and (t.statement_id in (select id from old_s) or t.household_id in (select id from old_h))
+  ), old_d as (
+    delete from public.documents d
+    where d.deleted_at < now() - interval '30 days' or d.household_id in (select id from old_h)
+       or (d.status = 'uploading' and d.created_at < now() - interval '1 day')
+    returning d.storage_path
+  ), gone as (
+    delete from public.statements s using old_s where s.id = old_s.id returning s.storage_path
+  )
+  select 'statements'::text, g.storage_path from gone g
+  union all select 'receipts'::text, r.receipt_path from receipts r
+  union all select 'documents'::text, d.storage_path from old_d d;
+  delete from public.reports where deleted_at < now() - interval '30 days';
+  delete from public.folders where deleted_at < now() - interval '30 days';
+  delete from public.households where deleted_at < now() - interval '30 days';
+  delete from public.folder_unlock_attempts where at < now() - interval '1 day';
+  delete from public.folder_unlocks where expires_at < now();
+end $$;
+
+-- Account deletion returns the household's documents too.
+create or replace function public.delete_account_data(p_user uuid)
+returns table (bucket text, storage_path text) language plpgsql security definer set search_path = '' as $$
+declare v_blocked text;
+begin
+  select string_agg(h.name, ', ') into v_blocked
+  from public.household_members m join public.households h on h.id = m.household_id
+  where m.user_id = p_user and m.role = 'owner' and h.deleted_at is null
+    and exists (select 1 from public.household_members o where o.household_id = h.id and o.user_id <> p_user);
+  if v_blocked is not null then
+    raise exception 'Transfer ownership or delete these households first: %', v_blocked using errcode = '22023';
+  end if;
+
+  create temporary table if not exists pg_temp.erase_h (id uuid primary key) on commit drop;
+  insert into pg_temp.erase_h
+  select m.household_id from public.household_members m join public.households h on h.id = m.household_id
+  where m.user_id = p_user and (m.role = 'owner'
+     or not exists (select 1 from public.household_members o where o.household_id = h.id and o.user_id <> p_user))
+  on conflict do nothing;
+
+  perform set_config('atax.redacting', 'on', true);
+  update public.activity_log set actor_label = 'Deleted user', actor_user_id = null where actor_user_id = p_user;
+  perform set_config('atax.redacting', 'off', true);
+
+  return query
+  select 'statements'::text, s.storage_path from public.statements s where s.household_id in (select id from pg_temp.erase_h)
+  union all
+  select 'receipts'::text, t.receipt_path from public.transactions t
+  where t.household_id in (select id from pg_temp.erase_h) and t.receipt_path is not null
+  union all
+  select 'documents'::text, d.storage_path from public.documents d where d.household_id in (select id from pg_temp.erase_h);
+
+  delete from public.households where id in (select id from pg_temp.erase_h);
+end $$;
+
+-- ===========================================================================
+-- Function access (closed by default, as in the hardening migration)
+-- ===========================================================================
+revoke all on function
+  public.duplicate_sweep(uuid), public.clear_duplicate_marks(uuid, uuid[]), public.mark_duplicates(uuid, uuid[]),
+  public.can_read_document(uuid), public.can_edit_document(uuid), public.begin_document(uuid, text, bigint, text, text, text, int, uuid),
+  public.finish_document(uuid), public.update_document(uuid, jsonb), public.delete_document(uuid, boolean), public.deleted_documents(uuid),
+  public.purge_trash(), public.delete_account_data(uuid)
+from public, anon;
+grant execute on function
+  public.duplicate_sweep(uuid), public.clear_duplicate_marks(uuid, uuid[]), public.mark_duplicates(uuid, uuid[]),
+  public.begin_document(uuid, text, bigint, text, text, text, int, uuid),
+  public.finish_document(uuid), public.update_document(uuid, jsonb), public.delete_document(uuid, boolean), public.deleted_documents(uuid)
+to authenticated;
+-- used inside policies, which run as the signed-in person
+grant execute on function public.can_read_document(uuid), public.can_edit_document(uuid) to authenticated;
+revoke all on function public.purge_trash(), public.delete_account_data(uuid) from authenticated;
+grant execute on function public.purge_trash(), public.delete_account_data(uuid) to service_role;
+

@@ -38,6 +38,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { Cell, groupCategories, label, TYPE_LABEL, type Lookups } from './cells'
 import { DateRange, ExportSelected, isQuick, MultiPick, useMoveRows } from './Toolbar'
 import { canAddCategory, newCategory } from '@/lib/newCategory'
+import { DuplicateCheck } from './DuplicateCheck'
 
 const CHECK_W = 40
 const ROW_H = 36
@@ -46,7 +47,7 @@ type Layout = Required<ViewLayout>
 
 export function TransactionsPage() {
   const { current } = useHousehold()
-  const { role, canUpload } = useRole()
+  const { role, canUpload, canManage } = useRole()
   const { session } = useAuth()
   const hh = current!.household_id
   const userId = session!.user.id
@@ -215,8 +216,8 @@ export function TransactionsPage() {
       <PageHeader title="Transactions" description={source.mode === 'server'
         ? `${source.total.toLocaleString()} rows. Large household: sorting, filters and totals run in the database.`
         : 'Every transaction you can see, across statements, accounts and members.'}
-        actions={<ViewsMenu hh={hh} userId={userId} views={views.data?.views ?? []} defaultId={views.data?.defaultId ?? null} active={activeView} dirty={dirty} layout={layout}
-          onPick={(v) => { setActiveView(v); setLayout(v ? normalizeLayout(v.layout) : DEFAULT_LAYOUT) }} actions={viewActions} />} />
+        actions={<div className="flex flex-wrap gap-2">{canManage && <DuplicateCheck hh={hh} />}<ViewsMenu hh={hh} userId={userId} views={views.data?.views ?? []} defaultId={views.data?.defaultId ?? null} active={activeView} dirty={dirty} layout={layout}
+          onPick={(v) => { setActiveView(v); setLayout(v ? normalizeLayout(v.layout) : DEFAULT_LAYOUT) }} actions={viewActions} /></div>} />
 
       {/* toolbar */}
       <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -349,7 +350,7 @@ function HeaderMenu({ id, sorted, pinned, selected, onSort, onPin, onHide, onSel
 }) {
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className="ml-auto shrink-0 rounded p-0.5 opacity-0 group-hover:opacity-100 focus:opacity-100 hover:bg-accent data-[state=open]:opacity-100" aria-label={`${COLUMN[id].label} column options`}>
+      <DropdownMenuTrigger className="ml-auto shrink-0 rounded p-0.5 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus:opacity-100 hover:bg-accent data-[state=open]:opacity-100" aria-label={`${COLUMN[id].label} column options`}>
         <MoreHorizontal className="size-3.5" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">

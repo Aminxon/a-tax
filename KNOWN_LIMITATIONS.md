@@ -33,4 +33,7 @@
 - **A household's owner can't delete their account while other people are in it.** They hand over ownership first (Members page), or delete the household.
 - **Deleted households are erased 30 days later**, by the daily cleanup. Until then the owner's data is still in the database and backups; Supabase's own backups keep it for their retention period after that.
 - **Function access is closed by default.** New database functions added later must be granted to `authenticated` explicitly (the hardening migration only covers functions that exist when it runs; re-running setup.sql re-applies it).
+- **Shared households show in reports in the app and in exports made there.** Monthly emails and read-only links of a saved report include only the household that saved it.
+- **A folder password protects what the app shows**, not the files from the database owner: anyone with Supabase admin access can still read the data. Forgotten passwords can't be recovered, only removed by the household owner.
+- **Documents are not read or searched inside**; search covers names, types, years and notes.
 - **No billing.** The plan shows "Free test plan"; nothing is charged and no payment details are collected.

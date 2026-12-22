@@ -12,7 +12,7 @@ import { useHousehold, useRole } from '@/app/household'
 import { PageHeader } from '@/app/Layout'
 import { supabase } from '@/lib/supabase'
 import {
-  loadReportRows, logRun, shareUrl, todayLocal, useLinkActions, useReportActions, useReportLookups, useReports, useScheduleActions,
+  loadReportRows, logRun, shareUrl, todayLocal, useLinkActions, useReportActions, useCombinedLookups, useIncomingShares, type IncomingShare, useReportLookups, useReports, useScheduleActions,
   useSchedules, useShareLinks, type RowSource, type SavedReport,
 } from '@/lib/reports'
 import { readableError } from '@/lib/errors'
@@ -28,7 +28,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { ReportView } from './ReportView'
 import { ExportMenu } from './ExportMenu'
 
-const FILTER_KEYS = ['members', 'accounts', 'categories', 'tags', 'folders', 'subfolders', 'flow', 'includeTransfers', 'taxDeductible', 'businessUse', 'reimbursable'] as const
+const FILTER_KEYS = ['households', 'members', 'accounts', 'categories', 'tags', 'folders', 'subfolders', 'flow', 'includeTransfers', 'taxDeductible', 'businessUse', 'reimbursable'] as const
 const filterPart = (d: ReportDef) => Object.fromEntries(FILTER_KEYS.map((k) => [k, d[k] ?? null]))
 
 export function ReportBuilder() {
@@ -67,13 +67,18 @@ export function ReportBuilder() {
     queryKey: ['shared-report-lookups', saved?.id], enabled: viaShare,
     queryFn: async () => { const { data, error } = await supabase.rpc('shared_report_lookups', { p_report: saved!.id }); if (error) throw error; return data as Lookups },
   })
-  const lookups: Lookups = viaShare && sharedLk.data ? sharedLk.data : { ...own.lookups, household: current?.households?.name ?? null }
+  const incoming = useIncomingShares(hh)
+  const shares = incoming.data ?? []
+  // only households still sharing count; a share that was turned off simply drops out
+  const extraIds = viaShare ? [] : (def.households ?? []).filter((h) => shares.some((s) => s.household_id === h))
+  const combined = useCombinedLookups(hh, current?.households?.name ?? null, own.lookups, extraIds, shares)
+  const lookups: Lookups = viaShare && sharedLk.data ? sharedLk.data : combined
 
-  const source: RowSource | null = id && !saved ? null : viaShare ? { kind: 'shared', reportId: saved!.id } : { kind: 'own', hh, def }
+  const source: RowSource | null = id && !saved ? null : viaShare ? { kind: 'shared', reportId: saved!.id } : { kind: 'own', hh, def: { ...def, households: extraIds } }
   const [progress, setProgress] = useState<[number, number] | null>(null)
   const filterKey = JSON.stringify(filterPart(def))
   const rows = useQuery({
-    queryKey: ['report-rows', hh, viaShare ? saved?.id : filterKey, from, to],
+    queryKey: ['report-rows', hh, viaShare ? saved?.id : filterKey, extraIds.join(','), from, to],
     enabled: Boolean(source),
     staleTime: 30_000,
     queryFn: () => loadReportRows(source!, from, to, (d, t) => setProgress([d, t])),
@@ -146,7 +151,7 @@ export function ReportBuilder() {
       />
 
       <div className="@container"><div className="grid grid-cols-1 gap-6 @2xl:grid-cols-[15rem_minmax(0,1fr)]">
-        <Filters def={def} patch={patch} lookups={lookups} locked={viaShare} name={name} setName={setName} template={template}
+        <Filters shares={shares} extraIds={extraIds} home={own.lookups} def={def} patch={patch} lookups={lookups} locked={viaShare} name={name} setName={setName} template={template}
           onTemplate={(t) => { setTemplate(t); setDef(templateDef(t)); if (!saved) setName(TEMPLATES.find((x) => x.id === t)?.name ?? 'New report') }} />
         <div className="min-w-0">
           <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
@@ -190,7 +195,8 @@ export function ReportBuilder() {
 // ---------------------------------------------------------------------------
 // Filters panel
 // ---------------------------------------------------------------------------
-function Filters({ def, patch, lookups, locked, name, setName, template, onTemplate }: {
+function Filters({ shares, extraIds, home, def, patch, lookups, locked, name, setName, template, onTemplate }: {
+  shares: IncomingShare[]; extraIds: string[]; home: Lookups
   def: ReportDef; patch: (p: Partial<ReportDef>) => void; lookups: Lookups; locked: boolean
   name: string; setName: (s: string) => void; template: TemplateId; onTemplate: (t: TemplateId) => void
 }) {
@@ -199,10 +205,10 @@ function Filters({ def, patch, lookups, locked, name, setName, template, onTempl
   useEffect(() => { setTagText((def.tags ?? []).join(', ')) }, [def.tags])
   const accountName = (a: Lookups['accounts'][number]) => a.nickname || `${a.bank ?? ''} ${a.kind === 'credit_card' ? 'card' : a.kind ?? ''} ${a.last4 ? `••${a.last4}` : ''}`.trim()
   const folderPath = useMemo(() => {
-    const by = new Map(lookups.folders.map((f) => [f.id, f]))
+    const by = new Map(home.folders.map((f) => [f.id, f]))
     const p = (id: string, d = 0): string => { const f = by.get(id); return !f ? '' : f.parent_id && by.has(f.parent_id) && d < 20 ? `${p(f.parent_id, d + 1)} › ${f.name}` : f.name }
-    return lookups.folders.map((f) => ({ id: f.id, label: p(f.id) })).sort((a, b) => a.label.localeCompare(b.label))
-  }, [lookups.folders])
+    return home.folders.map((f) => ({ id: f.id, label: p(f.id) })).sort((a, b) => a.label.localeCompare(b.label))
+  }, [home.folders])
 
   return (
     <aside className="grid content-start gap-5 rounded-lg border p-4 text-sm @2xl:sticky @2xl:top-4">
@@ -234,8 +240,13 @@ function Filters({ def, patch, lookups, locked, name, setName, template, onTempl
             <Segmented value={def.flow ?? 'all'} onChange={(v) => patch({ flow: v as ReportDef['flow'] })} options={[['all', 'All'], ['expenses', 'Out'], ['income', 'In']]} />
             <label className="mt-2 flex items-center gap-2 text-xs"><input type="checkbox" checked={def.includeTransfers ?? false} onChange={(e) => patch({ includeTransfers: e.target.checked })} /> Include transfers between accounts</label>
           </Field>
-          <Pick label="Members" all="Everyone" options={lookups.members.map((m) => ({ id: m.id, label: m.name }))} value={def.members ?? []} onChange={(v) => patch({ members: v })} />
-          <Pick label="Accounts" all="All accounts" options={lookups.accounts.map((a) => ({ id: a.id, label: accountName(a) }))} value={def.accounts ?? []} onChange={(v) => patch({ accounts: v })} />
+          {shares.length > 0 && (
+            <Pick label="Households" all="This household only" options={shares.map((s) => ({ id: s.household_id, label: `+ ${s.name}` }))} value={extraIds}
+              onChange={(v) => patch({ households: v })}
+              footer={<p className="px-2 py-1.5 text-xs text-muted-foreground">Add data that other households’ owners share with you. Member, account and folder filters apply to this household only.</p>} />
+          )}
+          <Pick label="Members" all="Everyone" options={home.members.map((m) => ({ id: m.id, label: m.name }))} value={def.members ?? []} onChange={(v) => patch({ members: v })} />
+          <Pick label="Accounts" all="All accounts" options={home.accounts.map((a) => ({ id: a.id, label: accountName(a) }))} value={def.accounts ?? []} onChange={(v) => patch({ accounts: v })} />
           <Pick label="Categories" all="All categories" options={lookups.categories.filter((c) => c.kind !== 'transfer' || def.includeTransfers).map((c) => ({ id: c.id, label: c.name }))} value={def.categories ?? []} onChange={(v) => patch({ categories: v })} />
           <Pick label="Folders" all="All folders" options={folderPath} value={def.folders ?? []} onChange={(v) => patch({ folders: v })}
             footer={<label className="flex items-center gap-2 px-2 py-1.5 text-xs"><input type="checkbox" checked={def.subfolders ?? true} onChange={(e) => patch({ subfolders: e.target.checked })} /> Include subfolders</label>} />

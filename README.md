@@ -72,6 +72,9 @@ Every table carries `household_id` and has row-level security forced on. Money i
 | `saved_views`, `view_defaults` | Grid filters, columns, grouping and sorting per person |
 | `reports`, `report_runs` | Saved report definitions (filters, grouping, columns, template); every run and export |
 | `report_schedules`, `share_links` | Monthly emails; read-only links (token hash, date range, expiry) |
+| `documents` | Any financial paper kept for the record (tax returns, W-2s, 1099s, letters): type, tax year, folder, notes; private `documents` bucket |
+| `folder_locks`, `folder_unlocks`, `folder_unlock_attempts` | Folder passwords (bcrypt hash, never readable), each person's 30-minute unlocks, wrong-password counting |
+| `household_shares` | One household's owner lets another household report on its data; pending → active → ended, either owner can end it |
 
 `transaction_rows` is the view the grid and reports read: transactions with their statement's folder and owner, under the same RLS.
 
@@ -88,11 +91,18 @@ Every table carries `household_id` and has row-level security forced on. Money i
 | Export transactions and reports (Excel, CSV, PDF) | ✓ | ✓ | ✓ what they see | ✓ |
 | Upload, edit and categorize transactions | ✓ | ✓ | ✓ own and shared folders | |
 | Add, rename and archive categories | ✓ | ✓ | | |
+| Save documents (Documents tab) | ✓ | ✓ | ✓ own and shared folders | view and download only |
+| Lock a folder with a password, remove a lock | ✓ (remove without the password with MFA) | ✓ with the password | | |
+| Re-check duplicates and fix duplicate labels | ✓ | ✓ | | |
+| Offer this household's data for another household's reports | ✓ | | | |
+| Include shared households in reports | ✓ | ✓ | | ✓ |
 | Share reports with the household, make read-only links, schedule emails | ✓ | ✓ | | |
 | Download everything (zip) | ✓ | | | |
 | Delete their own account | ✓ after handing over ownership | ✓ | ✓ | ✓ |
 
 Owners must set up an authenticator app before they can use the app.
+
+A locked folder hides its statements, transactions and documents (and its subfolders') from everyone, owners included, until that person enters the password; each unlock lasts 30 minutes. Locked folders are never included in data shared with another household.
 
 ## Develop
 

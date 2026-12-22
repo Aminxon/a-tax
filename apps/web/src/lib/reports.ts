@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Lookups as ReportLookups, ReportDef, ReportRow, TemplateId } from '@a-tax/reports'
 import { supabase } from './supabase'
 import { useMembers } from './queries'
@@ -66,8 +66,22 @@ export type RowSource =
 
 const PAGE = 1000
 
-/** Loads every row a report covers, 1,000 at a time, 4 requests in parallel. Nothing is capped. */
+/** Loads every row a report covers, 1,000 at a time, 4 requests in parallel. Nothing is capped.
+ * Households shared with this one (def.households) are loaded the same way and added. */
 export async function loadReportRows(src: RowSource, from: string | null, to: string | null, onProgress?: (done: number, total: number) => void): Promise<ReportRow[]> {
+  if (src.kind === 'shared' || !src.def.households?.length) return loadOne(src, from, to, onProgress)
+  // in another household, this household's member, account and folder ids mean nothing
+  const other: ReportDef = { ...src.def, households: [], members: [], accounts: [], folders: [] }
+  const parts = [{ ...src, def: { ...src.def, households: [] } }, ...src.def.households.filter((h) => h !== src.hh).map((h) => ({ kind: 'own' as const, hh: h, def: other }))]
+  const progress = parts.map(() => [0, 0] as [number, number])
+  const lists = await Promise.all(parts.map((p, i) => loadOne(p, from, to, (d, t) => {
+    progress[i] = [d, t]
+    onProgress?.(progress.reduce((a, x) => a + x[0], 0), progress.reduce((a, x) => a + x[1], 0))
+  })))
+  return lists.flat()
+}
+
+async function loadOne(src: RowSource, from: string | null, to: string | null, onProgress?: (done: number, total: number) => void): Promise<ReportRow[]> {
   const count = src.kind === 'own'
     ? unwrap<{ rows: number }[]>(await supabase.rpc('report_count', { p_household: src.hh, p_def: src.def, p_from: from, p_to: to }))
     : unwrap<{ rows: number }[]>(await supabase.rpc('shared_report_count', { p_report: src.reportId, p_from: from, p_to: to }))
@@ -92,6 +106,41 @@ export async function loadReportRows(src: RowSource, from: string | null, to: st
   // never hand over a report that's missing rows
   if (rows.length !== total) throw new Error(`Loaded ${rows.length} of ${total} rows. Rows changed while loading; run the report again.`)
   return rows
+}
+
+export interface IncomingShare { share_id: string; household_id: string; name: string; since: string }
+/** Households whose owners let this household include their data in reports. */
+export function useIncomingShares(hh?: string) {
+  return useQuery({
+    queryKey: ['incoming-shares', hh], enabled: Boolean(hh),
+    queryFn: async () => unwrap<IncomingShare[]>(await supabase.rpc('incoming_shares', { p_household: hh })),
+  })
+}
+
+/** Adds the names from shared households to this household's names, so their rows read properly. */
+export function useCombinedLookups(hh: string, hhName: string | null, base: ReportLookups, ids: string[], shares: IncomingShare[]): ReportLookups {
+  const extra = useQueries({
+    queries: ids.map((id) => ({
+      queryKey: ['shared-household-lookups', id], staleTime: 60_000,
+      queryFn: async () => unwrap<ReportLookups>(await supabase.rpc('shared_household_lookups', { p_household: id })),
+    })),
+  })
+  const data = extra.map((q) => q.data)
+  const stamp = extra.map((q) => q.dataUpdatedAt).join(',')
+  return useMemo(() => {
+    const households = [{ id: hh, name: hhName ?? 'This household' }, ...shares.filter((s) => ids.includes(s.household_id)).map((s) => ({ id: s.household_id, name: s.name }))]
+    if (!ids.length) return { ...base, household: hhName, households }
+    const uniq = <T extends { id: string }>(xs: T[]) => [...new Map(xs.map((x) => [x.id, x])).values()]
+    const more = data.filter(Boolean) as ReportLookups[]
+    return {
+      ...base, household: hhName, households,
+      members: uniq([...base.members, ...more.flatMap((l) => l.members ?? [])]),
+      accounts: uniq([...base.accounts, ...more.flatMap((l) => l.accounts ?? [])]),
+      categories: uniq([...base.categories, ...more.flatMap((l) => l.categories ?? [])]),
+      folders: uniq([...base.folders, ...more.flatMap((l) => l.folders ?? [])]),
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hh, hhName, base, ids.join(','), shares, stamp])
 }
 
 export function useReportActions(hh: string) {

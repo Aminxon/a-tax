@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ChevronDown, ChevronRight, Copy, Folder as FolderIcon, FolderInput, FolderPlus, MoreHorizontal, Pencil, RotateCcw, Share2, Trash2, FileText, Table2, BarChart3 } from 'lucide-react'
+import { ChevronDown, ChevronRight, Copy, Lock, LockOpen, KeyRound, Folder as FolderIcon, FolderInput, FolderPlus, MoreHorizontal, Pencil, RotateCcw, Share2, Trash2, FileText, Table2, BarChart3 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useHousehold, useRole } from '@/app/household'
 import { PageHeader } from '@/app/Layout'
 import { useMembers } from '@/lib/queries'
 import { folderPaths, openStatementPdf, useCreateFolder, useFolders, useStatements } from '@/lib/statements'
-import { useFolderActions, useGrants, useTrash, type Grant } from '@/lib/folders'
+import { lockedBy, useFolderActions, useGrants, useLockActions, useLocks, useTrash, type Grant, type LockState } from '@/lib/folders'
 import { readableError } from '@/lib/errors'
 import { ROLE_LABEL, STATUS_LABEL, type Folder, type Role, type Statement } from '@/lib/types'
 import { cn, timeAgo } from '@/lib/utils'
@@ -27,13 +27,14 @@ type DialogState =
   | { kind: 'share'; folder: Folder }
   | { kind: 'delete'; folder: Folder }
   | { kind: 'moveStatement'; statement: Statement }
+  | { kind: 'lock' | 'unlockLock'; folder: Folder }
   | null
 
 const ROOT = '__root__'
 
 export function FoldersPage() {
   const { current } = useHousehold()
-  const { canUpload, canManage } = useRole()
+  const { canUpload, canManage, isOwner } = useRole()
   const hh = current!.household_id
   const folders = useFolders(hh)
   const statements = useStatements(hh)
@@ -42,6 +43,8 @@ export function FoldersPage() {
   const members = useMembers(hh)
   const actions = useFolderActions(hh)
   const create = useCreateFolder(hh)
+  const locks = useLocks(hh)
+  const lockActions = useLockActions()
   const [tab, setTab] = useState<'folders' | 'trash'>('folders')
   const [selected, setSelected] = useState<string>(ROOT)
   const [open, setOpen] = useState<Set<string>>(new Set())
@@ -78,9 +81,13 @@ export function FoldersPage() {
             <FolderIcon className="size-4 shrink-0 text-muted-foreground" />
             <span className="truncate">{f.name}</span>
             {shared && <Share2 className="size-3 shrink-0 text-muted-foreground" aria-label="Shared" />}
+            {locks.data?.locks.has(f.id) && (locks.data.open.has(f.id)
+              ? <LockOpen className="size-3 shrink-0 text-muted-foreground" aria-label="Locked with a password, open for you now" />
+              : <Lock className="size-3 shrink-0 text-amber-600" aria-label="Locked with a password" />)}
             <span className="ml-auto text-xs text-muted-foreground">{countIn(f.id) || ''}</span>
           </button>
-          <FolderMenu f={f} onAction={setDialog} />
+          <FolderMenu f={f} onAction={setDialog} locks={locks.data} canManage={canManage}
+            onRelock={() => void lockActions.relock.mutateAsync(f.id).then(() => toast.success(`Locked “${f.name}” again`)).catch((e) => toast.error(readableError(e)))} />
         </div>
         {isOpen && kids.map((k) => renderNode(k, depth + 1))}
       </div>
@@ -88,6 +95,7 @@ export function FoldersPage() {
   }
 
   const shown = inFolder(selected)
+  const closedBy = sel ? lockedBy(sel.id, list, locks.data) : null
   return (
     <>
       <PageHeader title="Folders" description="Organize statements into folders and choose who can open each one. Subfolders inherit sharing."
@@ -122,13 +130,17 @@ export function FoldersPage() {
                 <div className="ml-auto flex gap-2">
                   <Button variant="outline" size="sm" asChild><Link to={`/transactions`} state={{ folder: sel.id }}><Table2 /> Transactions</Link></Button>
                   <Button variant="outline" size="sm" onClick={() => setDialog({ kind: 'share', folder: sel })}><Share2 /> Share</Button>
+                  {locks.data?.open.has(sel.id) && <Button variant="outline" size="sm" onClick={() => void lockActions.relock.mutateAsync(sel.id).then(() => toast.success('Locked again'))}><Lock /> Lock now</Button>}
                 </div>
               )}
             </div>
             {sel && sharesOf(sel.id).length > 0 && (
               <p className="mb-3 text-sm text-muted-foreground">Shared with {sharesOf(sel.id).map((g) => `${g.member_id ? memberName(g.member_id) : `every ${ROLE_LABEL[g.role!].toLowerCase()}`} (${g.access === 'write' ? 'can edit' : 'can view'})`).join(', ')}.</p>
             )}
-            {statements.isLoading ? <Skeleton className="h-24" /> : shown.length === 0 ? (
+            {closedBy ? (
+              <UnlockPanel folder={list.find((f) => f.id === closedBy)!} inherited={closedBy !== sel?.id} hint={locks.data?.locks.get(closedBy)?.hint ?? null}
+                onUnlock={(password) => lockActions.unlock.mutateAsync({ folder: closedBy, password })} />
+            ) : statements.isLoading ? <Skeleton className="h-24" /> : shown.length === 0 ? (
               <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
                 No statements here. {canUpload && <>Choose this folder when you <Link to="/upload" className="underline">upload</Link>, or move statements in from another folder.</>}
               </div>
@@ -177,6 +189,14 @@ export function FoldersPage() {
         <ShareDialog folder={dialog.folder} grants={sharesOf(dialog.folder.id)} members={(members.data ?? []).filter((m) => m.role === 'member' || m.role === 'viewer')}
           memberName={memberName} actions={actions} onClose={() => setDialog(null)} canManage={canManage} />
       )}
+      {dialog?.kind === 'lock' && (
+        <LockDialog folder={dialog.folder} onClose={() => setDialog(null)}
+          onLock={(password, hint) => run(lockActions.lock.mutateAsync({ folder: dialog.folder.id, password, hint }), `Locked “${dialog.folder.name}”. You stay in for 30 minutes.`)} />
+      )}
+      {dialog?.kind === 'unlockLock' && (
+        <RemoveLockDialog folder={dialog.folder} isOwner={isOwner} onClose={() => setDialog(null)}
+          onRemove={(password) => run(lockActions.remove.mutateAsync({ folder: dialog.folder.id, password }), `Removed the password from “${dialog.folder.name}”`)} />
+      )}
       <Dialog open={dialog?.kind === 'delete'} onOpenChange={(o) => !o && setDialog(null)}>
         <DialogContent>
           <DialogHeader>
@@ -198,10 +218,11 @@ export function FoldersPage() {
   }
 }
 
-function FolderMenu({ f, onAction }: { f: Folder; onAction: (d: DialogState) => void }) {
+function FolderMenu({ f, onAction, locks, canManage, onRelock }: { f: Folder; onAction: (d: DialogState) => void; locks?: LockState; canManage: boolean; onRelock: () => void }) {
+  const isLocked = locks?.locks.has(f.id) ?? false
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className="rounded p-1 opacity-0 group-hover:opacity-100 focus:opacity-100 hover:bg-background data-[state=open]:opacity-100" aria-label={`Actions for ${f.name}`}>
+      <DropdownMenuTrigger className="rounded p-1 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus:opacity-100 hover:bg-background data-[state=open]:opacity-100" aria-label={`Actions for ${f.name}`}>
         <MoreHorizontal className="size-4" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
@@ -210,6 +231,9 @@ function FolderMenu({ f, onAction }: { f: Folder; onAction: (d: DialogState) => 
         <DropdownMenuItem onSelect={() => onAction({ kind: 'move', folder: f })}><FolderInput /> Move…</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => onAction({ kind: 'copy', folder: f })}><Copy /> Copy…</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => onAction({ kind: 'share', folder: f })}><Share2 /> Share…</DropdownMenuItem>
+        {canManage && !isLocked && <DropdownMenuItem onSelect={() => onAction({ kind: 'lock', folder: f })}><Lock /> Lock with a password…</DropdownMenuItem>}
+        {isLocked && locks?.open.has(f.id) && <DropdownMenuItem onSelect={onRelock}><Lock /> Lock now</DropdownMenuItem>}
+        {canManage && isLocked && <DropdownMenuItem onSelect={() => onAction({ kind: 'unlockLock', folder: f })}><LockOpen /> Remove password…</DropdownMenuItem>}
         <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onSelect={() => onAction({ kind: 'delete', folder: f })}><Trash2 /> Move to trash</DropdownMenuItem>
       </DropdownMenuContent>
@@ -330,5 +354,82 @@ function TrashList({ hh, onRestore }: { hh: string; onRestore: (batch: string, n
         )
       })}
     </ul>
+  )
+}
+
+function UnlockPanel({ folder, inherited, hint, onUnlock }: { folder: Folder; inherited: boolean; hint: string | null; onUnlock: (password: string) => Promise<boolean> }) {
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  return (
+    <form className="mx-auto grid max-w-sm gap-3 rounded-lg border p-6 text-center" onSubmit={async (e) => {
+      e.preventDefault(); setBusy(true); setError('')
+      try { if (!(await onUnlock(password))) setError('That password isn’t right.'); else setPassword('') }
+      catch (err) { setError(readableError(err)) } finally { setBusy(false) }
+    }}>
+      <Lock className="mx-auto size-8 text-amber-600" />
+      <h3 className="font-semibold">{inherited ? `Inside “${folder.name}”, which is locked` : `“${folder.name}” is locked`}</h3>
+      <p className="text-sm text-muted-foreground">Enter the folder password to see what’s inside. It stays open for you for 30 minutes.</p>
+      {hint && <p className="text-sm text-muted-foreground">Hint: {hint}</p>}
+      <Input type="password" autoComplete="off" aria-label="Folder password" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus />
+      {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
+      <Button type="submit" loading={busy} disabled={!password}><KeyRound /> Unlock</Button>
+    </form>
+  )
+}
+
+function LockDialog({ folder, onClose, onLock }: { folder: Folder; onClose: () => void; onLock: (password: string, hint: string) => unknown }) {
+  const [password, setPassword] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [hint, setHint] = useState('')
+  const [busy, setBusy] = useState(false)
+  const short = password.length > 0 && password.length < 6
+  const mismatch = confirm.length > 0 && confirm !== password
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Lock “{folder.name}” with a password</DialogTitle>
+          <DialogDescription>Its statements, transactions and documents, and those of its subfolders, stay hidden from everyone (owners too) until they enter the password. Each unlock lasts 30 minutes. Locked folders are never included in reports shared with other households.</DialogDescription>
+        </DialogHeader>
+        <form className="grid gap-3" onSubmit={async (e) => { e.preventDefault(); setBusy(true); try { await onLock(password, hint.trim()) } finally { setBusy(false) } }}>
+          <div className="grid gap-1.5"><Label htmlFor="lock-pw">Password (at least 6 characters)</Label>
+            <Input id="lock-pw" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus /></div>
+          <div className="grid gap-1.5"><Label htmlFor="lock-pw2">Type it again</Label>
+            <Input id="lock-pw2" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} /></div>
+          <div className="grid gap-1.5"><Label htmlFor="lock-hint">Hint (optional, everyone in the household can see it)</Label>
+            <Input id="lock-hint" maxLength={100} value={hint} onChange={(e) => setHint(e.target.value)} /></div>
+          {short && <p className="text-sm text-destructive">Use at least 6 characters.</p>}
+          {mismatch && <p className="text-sm text-destructive">The two passwords don’t match.</p>}
+          <p className="text-xs text-muted-foreground">Share the password with the people who need it. If it’s forgotten, the household owner can remove it after confirming with their authenticator app.</p>
+          <DialogFooter><Button type="submit" loading={busy} disabled={password.length < 6 || confirm !== password}><Lock /> Lock folder</Button></DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function RemoveLockDialog({ folder, isOwner, onClose, onRemove }: { folder: Folder; isOwner: boolean; onClose: () => void; onRemove: (password: string | null) => unknown }) {
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const go = async (pw: string | null) => { setBusy(true); try { await onRemove(pw) } finally { setBusy(false) } }
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Remove the password from “{folder.name}”?</DialogTitle>
+          <DialogDescription>Everyone who can open this folder will see its contents again without a password.</DialogDescription>
+        </DialogHeader>
+        <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); void go(password) }}>
+          <div className="grid gap-1.5"><Label htmlFor="rm-pw">Current password</Label>
+            <Input id="rm-pw" type="password" autoComplete="off" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus /></div>
+          <DialogFooter className="gap-2">
+            {isOwner && <Button type="button" variant="ghost" disabled={busy} onClick={() => void go(null)}>Forgot it (owner)</Button>}
+            <Button type="submit" variant="destructive" loading={busy} disabled={!password}>Remove password</Button>
+          </DialogFooter>
+          {isOwner && <p className="text-xs text-muted-foreground">“Forgot it” works when you signed in with your authenticator app code.</p>}
+        </form>
+      </DialogContent>
+    </Dialog>
   )
 }

@@ -13,7 +13,10 @@ export function tusEndpoint(url: string): string {
  * Uploads straight to Supabase Storage with the person's own session, in 6 MB chunks.
  * If the tab closes or the network drops, adding the same file again resumes where it stopped.
  */
-export function tusUpload(file: File, objectName: string, onProgress: (pct: number) => void, signal: AbortSignal): Promise<void> {
+export interface UploadTarget { bucket: string; contentType: string }
+const STATEMENT: UploadTarget = { bucket: 'statements', contentType: 'application/pdf' }
+
+export function tusUpload(file: File, objectName: string, onProgress: (pct: number) => void, signal: AbortSignal, target: UploadTarget = STATEMENT): Promise<void> {
   return new Promise(async (resolve, reject) => {
     const { data } = await supabase.auth.getSession()
     if (!data.session) return reject(new Error('Your session expired. Sign in again.'))
@@ -25,7 +28,7 @@ export function tusUpload(file: File, objectName: string, onProgress: (pct: numb
       uploadDataDuringCreation: true,
       removeFingerprintOnSuccess: true,
       chunkSize: 6 * 1024 * 1024, // Supabase requires exactly 6 MB chunks
-      metadata: { bucketName: 'statements', objectName, contentType: 'application/pdf', cacheControl: '3600' },
+      metadata: { bucketName: target.bucket, objectName, contentType: target.contentType, cacheControl: '3600' },
       onBeforeRequest: async (req) => {
         // long batches can outlive a token; always send a fresh one
         const s = await supabase.auth.getSession()
@@ -43,7 +46,7 @@ export function tusUpload(file: File, objectName: string, onProgress: (pct: numb
         if (/row-level security/i.test(why)) return reject(new Error('Storage refused the file (no permission for this upload). Refresh the page and retry; if it keeps happening, sign out and back in.'))
         if (/jwt|token|signature/i.test(why)) return reject(new Error('Your sign-in has expired. Sign out, sign back in, then retry.'))
         if (/bucket not found/i.test(why)) return reject(new Error('The storage bucket is missing. Run the latest setup.sql in Supabase, then retry.'))
-        if (/mime|content type/i.test(why)) return reject(new Error('Storage only accepts PDF files here.'))
+        if (/mime|content type/i.test(why)) return reject(new Error(target.bucket === 'statements' ? 'Storage only accepts PDF files here.' : 'Storage doesn’t accept this kind of file.'))
         reject(new Error(status ? `Storage rejected the upload (${status}${why ? `: ${why}` : ''}).` : 'The upload couldn’t reach storage. Check your connection and retry.'))
       },
       onProgress: (sent, total) => onProgress(Math.round((sent / total) * 100)),
@@ -60,17 +63,24 @@ export function tusUpload(file: File, objectName: string, onProgress: (pct: numb
  * Uploads a statement. Files up to 6 MB (nearly every bank statement) go in one request through
  * the official Supabase client, which handles every key type; larger files use resumable upload.
  */
-export async function uploadStatement(file: File, objectName: string, onProgress: (pct: number) => void, signal: AbortSignal): Promise<void> {
-  if (file.size > 6 * 1024 * 1024) return tusUpload(file, objectName, onProgress, signal)
+export function uploadStatement(file: File, objectName: string, onProgress: (pct: number) => void, signal: AbortSignal): Promise<void> {
+  return uploadFile(file, objectName, onProgress, signal, STATEMENT)
+}
+
+/** Same as uploadStatement, for any private bucket and file type (the Documents library). */
+export async function uploadFile(file: File, objectName: string, onProgress: (pct: number) => void, signal: AbortSignal, target: UploadTarget): Promise<void> {
+  if (file.size > 6 * 1024 * 1024) return tusUpload(file, objectName, onProgress, signal, target)
   if (signal.aborted) throw new DOMException('Cancelled', 'AbortError')
   onProgress(5)
-  const { error } = await supabase.storage.from('statements').upload(objectName, file, { contentType: 'application/pdf', upsert: false, cacheControl: '3600' })
+  const { error } = await supabase.storage.from(target.bucket).upload(objectName, file, { contentType: target.contentType, upsert: false, cacheControl: '3600' })
   if (signal.aborted) throw new DOMException('Cancelled', 'AbortError')
   if (error) {
     const msg = error.message ?? ''
     if (/already exists|duplicate/i.test(msg)) { onProgress(100); return } // finished on an earlier try
     if (/row-level security/i.test(msg)) throw new Error('Storage refused the file (no permission for this upload). Refresh the page and retry; if it keeps happening, sign out and back in.')
     if (/payload too large|maximum allowed size/i.test(msg)) throw new Error('The file is too large for storage (50 MB limit).')
+    if (/bucket not found/i.test(msg)) throw new Error('The storage bucket is missing. Run the latest database update in Supabase, then retry.')
+    if (/mime|content type/i.test(msg)) throw new Error('Storage doesn’t accept this kind of file.')
     throw new Error(`Storage rejected the upload: ${msg}`)
   }
   onProgress(100)

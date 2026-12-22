@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Loader2 } from 'lucide-react'
 import { NavLink, useLocation, useNavigate, useOutlet } from 'react-router-dom'
-import { LayoutDashboard, Table2, FolderTree, BarChart3, Users, Settings, Upload, FileText, PanelRight, PanelLeftClose, PanelLeftOpen, Moon, Sun, Monitor, LogOut, ChevronsUpDown, Plus, Check, Menu } from 'lucide-react'
+import { LayoutDashboard, Table2, FolderTree, BarChart3, Users, Settings, Upload, FileText, FileArchive, PanelRight, PanelLeftClose, PanelLeftOpen, Moon, Sun, Monitor, LogOut, ChevronsUpDown, Plus, Check, Menu } from 'lucide-react'
 import { useAuth } from './auth'
 import { useHousehold, useRole } from './household'
 import { useTheme } from './theme'
@@ -24,6 +24,7 @@ const NAV = [
   { to: '/transactions', label: 'Transactions', icon: Table2 },
   { to: '/statements', label: 'Statements', icon: FileText },
   { to: '/folders', label: 'Folders', icon: FolderTree },
+  { to: '/documents', label: 'Documents', icon: FileArchive },
   { to: '/reports', label: 'Reports', icon: BarChart3 },
   { to: '/members', label: 'Members', icon: Users },
   { to: '/settings', label: 'Settings', icon: Settings },
@@ -165,7 +166,8 @@ function UserMenu() {
 export function AppLayout() {
   const desktop = useMediaQuery('(min-width: 1024px)')
   // Spreadsheet pages use the full width, with the activity panel closed unless the person opens it there.
-  const wide = useLocation().pathname.startsWith('/transactions')
+  const path = useLocation().pathname
+  const wide = path.startsWith('/transactions') || /^\/statements\/[^/]+/.test(path)
   const [panelNormal, setPanelNormal] = useState(() => localStorage.getItem('atax-activity') !== 'closed')
   const [panelWide, setPanelWide] = useState(() => localStorage.getItem('atax-activity-wide') === 'open')
   const panelOpen = wide ? panelWide : panelNormal
