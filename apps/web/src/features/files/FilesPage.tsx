@@ -25,6 +25,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { UploadPanel, useStaging } from './UploadPanel'
+import { downloadFiles, type DownloadItem } from '@/lib/download'
 import { bytes, DocIcon, EditDialog } from './documentParts'
 
 type DialogState =
@@ -36,6 +37,7 @@ type DialogState =
   | { kind: 'moveStatement'; statement: Statement }
   | { kind: 'moveMany' }
   | { kind: 'deleteMany'; step: 1 | 2 }
+  | { kind: 'download' }
   | { kind: 'lock' | 'unlockLock'; folder: Folder }
   | { kind: 'editDoc'; doc: DocumentRow }
   | null
@@ -92,6 +94,7 @@ export function FilesPage() {
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [confirmText, setConfirmText] = useState('')
   const [bulkBusy, setBulkBusy] = useState(false)
+  const [dlDone, setDlDone] = useState<number | null>(null)
   const [over, setOver] = useState(false)
 
   const list = useMemo(() => folders.data ?? [], [folders.data])
@@ -129,9 +132,28 @@ export function FilesPage() {
   ].sort((a, b) => b.at.localeCompare(a.at))
   const canEditStatement = (st: Statement) => canManage || st.uploaded_by === session?.user.id
   const canEditDoc = (d: DocumentRow) => canManage || (canUpload && d.uploaded_by === session?.user.id)
-  const selectable = items.filter((it) => (it.kind === 'statement' ? canEditStatement(it.s) : canEditDoc(it.d))).map((it) => (it.kind === 'statement' ? `s:${it.s.id}` : `d:${it.d.id}`))
+  // everyone can select files to download; moving and deleting only touch the ones this person may change
+  const keyOf = (it: (typeof items)[number]) => (it.kind === 'statement' ? `s:${it.s.id}` : `d:${it.d.id}`)
+  const selectable = items.filter((it) => (it.kind === 'statement' ? it.s.status !== 'uploading' : it.d.status === 'ready')).map(keyOf)
+  const editable = new Set(items.filter((it) => (it.kind === 'statement' ? canEditStatement(it.s) : canEditDoc(it.d))).map(keyOf))
   // only what's still on screen counts, so a filter change never acts on hidden files
-  const chosen = selectable.filter((k) => picked.has(k))
+  const chosenAll = selectable.filter((k) => picked.has(k))
+  const chosen = chosenAll.filter((k) => editable.has(k))
+  const downloadItems = (): DownloadItem[] => chosenAll.map((k) => {
+    const [kind, id] = k.split(':')
+    if (kind === 's') { const st = statements.data!.find((x) => x.id === id)!; return { bucket: 'statements', path: st.storage_path, name: st.file_name, folder: st.folder_id ? paths.get(st.folder_id) : undefined } }
+    const d = documents.data!.find((x) => x.id === id)!
+    return { bucket: 'documents', path: d.storage_path, name: d.file_name, folder: d.folder_id ? paths.get(d.folder_id) : undefined }
+  })
+  const download = async (mode: 'zip' | 'separate') => {
+    const list = downloadItems()
+    setDlDone(0)
+    const zipName = `${(sel ? sel.name : selected === ROOT ? 'Not in a folder' : 'A Tax files').replace(/[\\/:*?"<>|]/g, '_')} ${new Date().toISOString().slice(0, 10)}.zip`
+    const failed = await downloadFiles(list, mode, zipName, setDlDone)
+    setDlDone(null); setDialog(null)
+    if (failed.length) toast.error(`${failed.length} file${failed.length === 1 ? '' : 's'} couldn’t be downloaded: ${failed.slice(0, 3).join(', ')}`)
+    else toast.success(mode === 'zip' ? `Downloaded ${list.length} files as ${zipName}` : `Downloaded ${list.length} file${list.length === 1 ? '' : 's'}`)
+  }
   const toggle = (k: string) => setPicked((p) => { const n = new Set(p); if (n.has(k)) n.delete(k); else n.add(k); return n })
   const stopSelecting = () => { setSelecting(false); setPicked(new Set()) }
   const bulk = async (verb: string, one: (kind: 's' | 'd', id: string) => Promise<unknown>) => {
@@ -271,14 +293,17 @@ export function FilesPage() {
                   {selecting && (
                     <div className="sticky top-0 z-10 mb-2 flex flex-wrap items-center gap-2 rounded-lg border bg-background px-3 py-2 text-sm shadow-sm" role="toolbar" aria-label="Selected files">
                       <label className="flex items-center gap-2">
-                        <input type="checkbox" className="size-4" aria-label="Select all shown" checked={chosen.length > 0 && chosen.length === selectable.length}
-                          ref={(el) => { if (el) el.indeterminate = chosen.length > 0 && chosen.length < selectable.length }}
+                        <input type="checkbox" className="size-4" aria-label="Select all shown" checked={chosenAll.length > 0 && chosenAll.length === selectable.length}
+                          ref={(el) => { if (el) el.indeterminate = chosenAll.length > 0 && chosenAll.length < selectable.length }}
                           onChange={(e) => setPicked(e.target.checked ? new Set(selectable) : new Set())} />
-                        {chosen.length ? `${chosen.length} selected` : 'Select all'}
+                        {chosenAll.length ? `${chosenAll.length} selected` : 'Select all'}
                       </label>
                       <div className="ml-auto flex flex-wrap gap-2">
-                        <Button size="sm" variant="outline" disabled={!chosen.length || bulkBusy} onClick={() => setDialog({ kind: 'moveMany' })}><FolderInput /> Move to folder…</Button>
-                        <Button size="sm" variant="outline" className="text-destructive" disabled={!chosen.length || bulkBusy} onClick={() => { setConfirmText(''); setDialog({ kind: 'deleteMany', step: 1 }) }}><Trash2 /> Delete…</Button>
+                        <Button size="sm" variant="outline" disabled={!chosenAll.length || dlDone !== null} onClick={() => (chosenAll.length === 1 ? void download('separate') : setDialog({ kind: 'download' }))}><Download /> Download</Button>
+                        {canUpload && <>
+                          <Button size="sm" variant="outline" disabled={!chosen.length || bulkBusy} onClick={() => setDialog({ kind: 'moveMany' })}><FolderInput /> Move to folder…</Button>
+                          <Button size="sm" variant="outline" className="text-destructive" disabled={!chosen.length || bulkBusy} onClick={() => { setConfirmText(''); setDialog({ kind: 'deleteMany', step: 1 }) }}><Trash2 /> Delete…</Button>
+                        </>}
                         <Button size="sm" variant="ghost" onClick={stopSelecting}>Done</Button>
                       </div>
                     </div>
@@ -286,13 +311,13 @@ export function FilesPage() {
                   <ul className="divide-y rounded-lg border">
                     {items.map((it) => it.kind === 'statement' ? (
                       <StatementItem key={it.s.id} s={it.s} member={memberName(it.s.owner_member_id)} folder={selected === ALL && it.s.folder_id ? paths.get(it.s.folder_id) : undefined}
-                        canEdit={canEditStatement(it.s)} select={selecting && canEditStatement(it.s) ? { checked: picked.has(`s:${it.s.id}`), toggle: () => toggle(`s:${it.s.id}`) } : undefined}
+                        canEdit={canEditStatement(it.s)} select={selecting && selectable.includes(`s:${it.s.id}`) ? { checked: picked.has(`s:${it.s.id}`), toggle: () => toggle(`s:${it.s.id}`) } : undefined}
                         onRetry={() => retry.mutateAsync(it.s.id).then(() => toast.success(`${it.s.file_name} is back in the queue`)).catch((e) => toast.error(readableError(e)))}
                         onMove={() => setDialog({ kind: 'moveStatement', statement: it.s })}
                         onTrash={() => void run(actions.deleteStatement.mutateAsync(it.s.id), `Moved “${it.s.file_name}” to the trash`)} />
                     ) : (
                       <DocumentItem key={it.d.id} d={it.d} by={uploaderName(it.d.uploaded_by)} folder={selected === ALL && it.d.folder_id ? paths.get(it.d.folder_id) : undefined}
-                        canEdit={canEditDoc(it.d)} select={selecting && canEditDoc(it.d) ? { checked: picked.has(`d:${it.d.id}`), toggle: () => toggle(`d:${it.d.id}`) } : undefined}
+                        canEdit={canEditDoc(it.d)} select={selecting && selectable.includes(`d:${it.d.id}`) ? { checked: picked.has(`d:${it.d.id}`), toggle: () => toggle(`d:${it.d.id}`) } : undefined}
                         onEdit={() => setDialog({ kind: 'editDoc', doc: it.d })}
                         onDelete={() => void run(docActions.remove.mutateAsync({ id: it.d.id }), `Deleted “${it.d.file_name}”. Restore it from the trash for 30 days.`)} />
                     ))}
@@ -321,6 +346,19 @@ export function FilesPage() {
           if (dialog?.kind === 'moveMany') void moveChosen(parent)
           if (dialog?.kind === 'moveStatement') void run(actions.moveStatement.mutateAsync({ id: dialog.statement.id, owner: dialog.statement.owner_member_id, folder: parent }), 'Moved')
         }} />
+      <Dialog open={dialog?.kind === 'download'} onOpenChange={(o) => { if (!o && dlDone === null) setDialog(null) }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Download {chosenAll.length} files</DialogTitle>
+            <DialogDescription>{dlDone === null ? 'Get them as one ZIP file, which keeps their folders, or as separate files.' : `Downloading ${dlDone} of ${chosenAll.length}…`}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" disabled={dlDone !== null} onClick={() => void download('separate')}>Separate files</Button>
+            <Button loading={dlDone !== null} onClick={() => void download('zip')}><Download /> One ZIP file</Button>
+          </DialogFooter>
+          {dlDone === null && <p className="text-xs text-muted-foreground">With separate files, your browser may ask once to allow several downloads.</p>}
+        </DialogContent>
+      </Dialog>
       <Dialog open={dialog?.kind === 'deleteMany'} onOpenChange={(o) => { if (!o && !bulkBusy) setDialog(null) }}>
         <DialogContent>
           {dialog?.kind === 'deleteMany' && dialog.step === 1 ? (<>
@@ -330,6 +368,7 @@ export function FilesPage() {
                 {nChosenStatements > 0 && <>{nChosenStatements} statement{nChosenStatements === 1 ? '' : 's'} and {nChosenStatements === 1 ? 'its' : 'their'} transactions will leave every report. </>}
                 {chosen.length - nChosenStatements > 0 && <>{chosen.length - nChosenStatements} document{chosen.length - nChosenStatements === 1 ? '' : 's'} will be removed. </>}
                 Everything goes to the Trash, where it can be restored for 30 days.
+                {chosenAll.length > chosen.length && <> {chosenAll.length - chosen.length} selected file{chosenAll.length - chosen.length === 1 ? '' : 's'} you can’t change will be left alone.</>}
               </DialogDescription>
             </DialogHeader>
             <DialogFooter>
@@ -413,7 +452,10 @@ function StatementItem({ s, member, folder, canEdit, select, onRetry, onMove, on
         <DropdownMenu>
           <DropdownMenuTrigger className="rounded p-1 hover:bg-accent" aria-label={`Actions for ${s.file_name}`}><MoreHorizontal className="size-4" /></DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            {s.status !== 'uploading' && <DropdownMenuItem onSelect={() => void openStatementPdf(s.storage_path).catch((e) => toast.error(readableError(e)))}><ExternalLink /> Open PDF</DropdownMenuItem>}
+            {s.status !== 'uploading' && <>
+              <DropdownMenuItem onSelect={() => void openStatementPdf(s.storage_path).catch((e) => toast.error(readableError(e)))}><ExternalLink /> Open PDF</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => void downloadFiles([{ bucket: 'statements', path: s.storage_path, name: s.file_name }], 'separate', '', () => {}).then((f) => f.length && toast.error(`Couldn’t download ${s.file_name}`))}><Download /> Download</DropdownMenuItem>
+            </>}
             {canEdit && <>
               <DropdownMenuItem onSelect={onMove}><FolderInput /> Move to folder…</DropdownMenuItem>
               <DropdownMenuSeparator />

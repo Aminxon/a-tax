@@ -79,6 +79,7 @@ Choices made where the brief left room, newest last. Each one can be revisited.
 | 73 | 2026-12-22 | Every upload goes in one request through the Supabase client, up to 50 MB | The resumable endpoint rejected sign-in tokens on projects using the new key system ("Invalid Compact JWS"), so files over 6 MB failed. Trade-off: a dropped connection restarts that file instead of resuming. |
 | 74 | 2026-12-22 | ZIPs are opened on the main thread (fflate unzipSync); the upload panel picks the destination folder for the whole batch | The async unzip starts a worker from a blob: URL, which the site's security policy blocked, so ZIPs never opened. Picking the folder in the panel means people needn't click into a folder first. |
 | 75 | 2026-12-22 | Files can be selected in bulk to move or delete; bulk delete asks twice (Continue, then type DELETE) | Moving or clearing out many files one at a time was slow. A typed confirmation makes an accidental bulk delete unlikely, and deleted files stay restorable from the Trash for 30 days. |
+| 76 | 2026-12-25 | Selected files download as one ZIP (keeping folders) or separately, straight from storage in the browser | Nothing passes through a server, and access is the same as opening a file. Viewers can select and download but not move or delete. |
 
 ## Completeness checks (decision 4)
 
